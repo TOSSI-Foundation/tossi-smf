@@ -151,7 +151,27 @@ func pdrToCreatePDR(pdr *context.PDR) *ie.IE {
 			ies = append(ies, ie.NewQERID(qer.QERID))
 		}
 	}
+	if pdr.URR != nil {
+		ies = append(ies, ie.NewURRID(pdr.URR.URRID))
+	}
 	return ie.NewCreatePDR(ies...)
+}
+
+// urrToCreateURR builds a CreateURR IE (volume measurement + threshold/quota
+// reporting triggers) so the UPF meters the flow and enforces the quota.
+func urrToCreateURR(urr *context.URR) *ie.IE {
+	ies := make([]*ie.IE, 0)
+	ies = append(ies, ie.NewURRID(urr.URRID))
+	ies = append(ies, ie.NewMeasurementMethod(0, 1, 0)) // VOLUM
+	// Reporting Triggers: Volume Threshold (octet5 bit2) + Volume Quota (octet6 bit1)
+	ies = append(ies, ie.NewReportingTriggers(0x02, 0x01))
+	if urr.VolumeThreshold != 0 {
+		ies = append(ies, ie.NewVolumeThreshold(0x07, urr.VolumeThreshold, urr.VolumeThreshold, urr.VolumeThreshold))
+	}
+	if urr.VolumeQuota != 0 {
+		ies = append(ies, ie.NewVolumeQuota(0x07, urr.VolumeQuota, urr.VolumeQuota, urr.VolumeQuota))
+	}
+	return ie.NewCreateURR(ies...)
 }
 
 func farToCreateFAR(far *context.FAR) *ie.IE {
@@ -310,6 +330,17 @@ func BuildPfcpSessionEstablishmentRequest(
 			ies = append(ies, qerToCreateQER(filteredQER))
 		}
 		filteredQER.State = context.RULE_CREATE
+	}
+
+	// Emit a CreateURR for each URR referenced by an initial PDR (dedup by ID).
+	urrMap := make(map[uint32]*context.URR)
+	for _, pdr := range pdrList {
+		if pdr.State == context.RULE_INITIAL && pdr.URR != nil {
+			urrMap[pdr.URR.URRID] = pdr.URR
+		}
+	}
+	for _, urr := range urrMap {
+		ies = append(ies, urrToCreateURR(urr))
 	}
 
 	ies = append(ies, ie.NewPDNType(ie.PDNTypeIPv4))

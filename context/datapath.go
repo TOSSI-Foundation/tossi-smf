@@ -762,6 +762,19 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 		logger.CtxLog.Infof("activate Downlink PDR[%v]:[%v]", name, DLPDR)
 		DLPDR.QER = append(DLPDR.QER, defQER)
 
+		// Attach a Usage Reporting Rule (URR) so a URR-capable UPF (e.g. eUPF)
+		// meters this downlink flow and enforces a volume quota.
+		if newURR, err := dpNode.UPF.AddURR(); err != nil {
+			logger.CtxLog.Errorln("failed to add URR to downlink PDR:", err)
+		} else {
+			newURR.VolumeThreshold = UrrDefaultVolumeThreshold
+			newURR.VolumeQuota = UrrDefaultVolumeQuota
+			newURR.State = RULE_INITIAL
+			DLPDR.URR = newURR
+			logger.CtxLog.Infof("attached URR[%d] (threshold=%d quota=%d) to downlink PDR[%d]",
+				newURR.URRID, newURR.VolumeThreshold, newURR.VolumeQuota, DLPDR.PDRID)
+		}
+
 		if DLPDR.Precedence == 0 {
 			DLPDR.Precedence = defPrecedence
 		}
