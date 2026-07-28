@@ -141,7 +141,20 @@ type QER struct {
 }
 
 // Usage Report Rule
-type URR struct{}
+type URR struct {
+	URRID           uint32
+	VolumeThreshold uint64
+	VolumeQuota     uint64
+	State           RuleState
+}
+
+// Default URR volume limits (bytes), used when the SMF attaches a URR to a PDR
+// so a URR-capable UPF (e.g. eUPF) meters the flow and enforces a volume quota.
+// TODO: make configurable via smfcfg.
+const (
+	UrrDefaultVolumeThreshold uint64 = 1 << 20 // 1 MiB
+	UrrDefaultVolumeQuota     uint64 = 5 << 20 // 5 MiB
+)
 
 func (pdr PDR) String() string {
 	return fmt.Sprintf("PDR: [PdrId:[%v], Precedence:[%v], PDI:[%v], OuterHeaderRem:[%v], Far:[%v], RuleState:[%v], QERS:[%v]]",

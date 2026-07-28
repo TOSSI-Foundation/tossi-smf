@@ -589,6 +589,31 @@ func (upf *UPF) AddQER() (*QER, error) {
 	return qer, nil
 }
 
+func (upf *UPF) urrID() (uint32, error) {
+	if upf.UPFStatus != AssociatedSetUpSuccess {
+		return 0, fmt.Errorf("this upf not associate with smf")
+	}
+	tmpID, err := upf.urrIDGenerator.Allocate()
+	if err != nil {
+		return 0, err
+	}
+	return uint32(tmpID), nil
+}
+
+func (upf *UPF) AddURR() (*URR, error) {
+	if upf.UPFStatus != AssociatedSetUpSuccess {
+		return nil, fmt.Errorf("this upf do not associate with smf")
+	}
+
+	urr := new(URR)
+	URRID, err := upf.urrID()
+	if err != nil {
+		return nil, err
+	}
+	urr.URRID = URRID
+	return urr, nil
+}
+
 // *** add unit test ***//
 func (upf *UPF) RemovePDR(pdr *PDR) (err error) {
 	if upf.UPFStatus != AssociatedSetUpSuccess {
