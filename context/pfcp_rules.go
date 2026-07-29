@@ -152,8 +152,8 @@ type URR struct {
 // so a URR-capable UPF (e.g. eUPF) meters the flow and enforces a volume quota.
 // TODO: make configurable via smfcfg.
 const (
-	UrrDefaultVolumeThreshold uint64 = 1 << 20 // 1 MiB
-	UrrDefaultVolumeQuota     uint64 = 5 << 20 // 5 MiB
+	UrrDefaultVolumeThreshold uint64 = 90 << 20  // 90 MiB
+	UrrDefaultVolumeQuota     uint64 = 100 << 20 // 100 MiB
 )
 
 func (pdr PDR) String() string {

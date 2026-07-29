@@ -13,6 +13,7 @@ import (
 
 	"github.com/Shiva-Marshall/Tossi-libs/nas/nasType"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/qos"
 	"github.com/omec-project/smf/util"
@@ -763,16 +764,27 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 		DLPDR.QER = append(DLPDR.QER, defQER)
 
 		// Attach a Usage Reporting Rule (URR) so a URR-capable UPF (e.g. eUPF)
-		// meters this downlink flow and enforces a volume quota.
-		if newURR, err := dpNode.UPF.AddURR(); err != nil {
-			logger.CtxLog.Errorln("failed to add URR to downlink PDR:", err)
-		} else {
-			newURR.VolumeThreshold = UrrDefaultVolumeThreshold
-			newURR.VolumeQuota = UrrDefaultVolumeQuota
-			newURR.State = RULE_INITIAL
-			DLPDR.URR = newURR
-			logger.CtxLog.Infof("attached URR[%d] (threshold=%d quota=%d) to downlink PDR[%d]",
-				newURR.URRID, newURR.VolumeThreshold, newURR.VolumeQuota, DLPDR.PDRID)
+		// meters this downlink flow and enforces a volume quota. Threshold/quota
+		// come from smfcfg (configuration.urr); attach only if urr.enable is set.
+		if urrCfg := factory.SmfConfig.Configuration.Urr; urrCfg != nil && urrCfg.Enable {
+			threshold := urrCfg.VolumeThresholdBytes
+			if threshold == 0 {
+				threshold = UrrDefaultVolumeThreshold
+			}
+			quota := urrCfg.VolumeQuotaBytes
+			if quota == 0 {
+				quota = UrrDefaultVolumeQuota
+			}
+			if newURR, err := dpNode.UPF.AddURR(); err != nil {
+				logger.CtxLog.Errorln("failed to add URR to downlink PDR:", err)
+			} else {
+				newURR.VolumeThreshold = threshold
+				newURR.VolumeQuota = quota
+				newURR.State = RULE_INITIAL
+				DLPDR.URR = newURR
+				logger.CtxLog.Infof("attached URR[%d] (threshold=%d quota=%d) to downlink PDR[%d]",
+					newURR.URRID, newURR.VolumeThreshold, newURR.VolumeQuota, DLPDR.PDRID)
+			}
 		}
 
 		if DLPDR.Precedence == 0 {
