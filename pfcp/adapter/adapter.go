@@ -459,6 +459,28 @@ func HandlePfcpSessionDeletionResponse(msg *udp.Message) {
 		return
 	}
 
+	// URR usage accounting: credit the final Usage Report (cumulative session
+	// volume) to the subscriber so a re-attached UE resumes from its used quota
+	// instead of resetting (closes the airplane-mode loophole). Keyed by SUPI.
+	{
+		var reported uint64
+		for _, ur := range pfcpRsp.UsageReport {
+			if vm, verr := ur.VolumeMeasurement(); verr == nil && vm != nil {
+				if vm.TotalVolume > 0 {
+					reported += vm.TotalVolume
+				} else {
+					reported += vm.UplinkVolume + vm.DownlinkVolume
+				}
+			}
+		}
+		logger.PfcpLog.Infof("URR deletion report: supi=%s seid=%d usageReports=%d volume=%d",
+			smContext.Supi, SEID, len(pfcpRsp.UsageReport), reported)
+		if reported > 0 {
+			context.CreditSessionUsage(smContext.Supi, SEID, reported)
+		}
+		context.ClearSessionCredit(SEID)
+	}
+
 	if causeValue == ie.CauseRequestAccepted {
 		if smContext.SMContextState == context.SmStatePfcpRelease {
 			upfNodeID := smContext.GetNodeIDByLocalSEID(SEID)
