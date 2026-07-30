@@ -767,13 +767,28 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 		// meters this downlink flow and enforces a volume quota. Threshold/quota
 		// come from smfcfg (configuration.urr); attach only if urr.enable is set.
 		if urrCfg := factory.SmfConfig.Configuration.Urr; urrCfg != nil && urrCfg.Enable {
-			threshold := urrCfg.VolumeThresholdBytes
-			if threshold == 0 {
-				threshold = UrrDefaultVolumeThreshold
+			volCap := urrCfg.VolumeQuotaBytes
+			if volCap == 0 {
+				volCap = UrrDefaultVolumeQuota
 			}
-			quota := urrCfg.VolumeQuotaBytes
-			if quota == 0 {
-				quota = UrrDefaultVolumeQuota
+			cfgThreshold := urrCfg.VolumeThresholdBytes
+			if cfgThreshold == 0 {
+				cfgThreshold = UrrDefaultVolumeThreshold
+			}
+			// Persistent per-subscriber accounting: install the REMAINING quota
+			// (cap - already-used) so a re-attached UE resumes from its usage
+			// instead of getting a fresh cap. Keyed by SUPI, so a new UE IP on
+			// re-attach doesn't matter.
+			used := GetSubUsedBytes(smContext.Supi)
+			var quota uint64
+			if used >= volCap {
+				quota = 1 // subscriber already exhausted: cap almost immediately
+			} else {
+				quota = volCap - used
+			}
+			threshold := cfgThreshold
+			if threshold >= quota {
+				threshold = quota // keep threshold <= remaining quota
 			}
 			if newURR, err := dpNode.UPF.AddURR(); err != nil {
 				logger.CtxLog.Errorln("failed to add URR to downlink PDR:", err)
@@ -782,8 +797,8 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 				newURR.VolumeQuota = quota
 				newURR.State = RULE_INITIAL
 				DLPDR.URR = newURR
-				logger.CtxLog.Infof("attached URR[%d] (threshold=%d quota=%d) to downlink PDR[%d]",
-					newURR.URRID, newURR.VolumeThreshold, newURR.VolumeQuota, DLPDR.PDRID)
+				logger.CtxLog.Infof("attached URR[%d] to downlink PDR[%d] supi=%s (cap=%d used=%d -> quota=%d threshold=%d)",
+					newURR.URRID, DLPDR.PDRID, smContext.Supi, volCap, used, quota, threshold)
 			}
 		}
 
