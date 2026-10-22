@@ -13,8 +13,8 @@ package factory
 import (
 	"time"
 
-	"github.com/omec-project/openapi/v2/models"
-	utilLogger "github.com/omec-project/util/logger"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	utilLogger "github.com/Shiva-Marshall/Tossi-libs/util/logger"
 )
 
 const (

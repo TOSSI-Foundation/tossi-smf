@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/util/metricinfo"
+	"github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
 )
 
 var (

@@ -10,7 +10,7 @@ import (
 
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/util/idgenerator"
+	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
 )
 
 type UEPreConfigPaths struct {

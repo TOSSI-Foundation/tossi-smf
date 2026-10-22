@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/omec-project/openapi/v2/models"
-	"github.com/omec-project/util/httpwrapper"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 )
 
 func TestRenderSmContextResponseUsesMultipartForErrorWithBinaryParts(t *testing.T) {

@@ -9,8 +9,8 @@ package context
 import (
 	"fmt"
 
-	"github.com/omec-project/nas/v2/nasConvert"
-	"github.com/omec-project/nas/v2/nasMessage"
+	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
+	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
 )
 
 func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage.PDUSessionEstablishmentRequest) error {

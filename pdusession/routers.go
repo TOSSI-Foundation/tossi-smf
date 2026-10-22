@@ -24,9 +24,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/omec-project/openapi/v2/utils"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/utils"
 	"github.com/omec-project/smf/logger"
-	utilLogger "github.com/omec-project/util/logger"
+	utilLogger "github.com/Shiva-Marshall/Tossi-libs/util/logger"
 )
 
 // Route is the information for every URI.

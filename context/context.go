@@ -16,14 +16,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/omec-project/openapi/v2/Nnrf_NFDiscovery"
-	"github.com/omec-project/openapi/v2/Nnrf_NFManagement"
-	"github.com/omec-project/openapi/v2/Nudm_SDM"
-	"github.com/omec-project/openapi/v2/models"
-	"github.com/omec-project/openapi/v2/nfConfigApi"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFManagement"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nudm_SDM"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/util/drsm"
+	"github.com/Shiva-Marshall/Tossi-libs/util/drsm"
 )
 
 func init() {

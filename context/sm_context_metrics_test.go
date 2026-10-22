@@ -7,9 +7,9 @@ import (
 	"net"
 	"testing"
 
-	"github.com/omec-project/openapi/v2/models"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/factory"
-	mi "github.com/omec-project/util/metricinfo"
+	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

@@ -21,7 +21,7 @@ package oam
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/omec-project/smf/producer"
-	"github.com/omec-project/util/httpwrapper"
+	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 )
 
 // Get /ue-pdu-session-info/:smContextRef
