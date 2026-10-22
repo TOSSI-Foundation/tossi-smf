@@ -7,10 +7,10 @@ package smferrors
 import (
 	"net/http"
 
-	"github.com/omec-project/nas/v2/nasMessage"
-	"github.com/omec-project/openapi/v2"
-	"github.com/omec-project/openapi/v2/models"
-	"github.com/omec-project/openapi/v2/utils"
+	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/utils"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/omec-project/openapi/v2/models"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	smf_context "github.com/omec-project/smf/context"
 )
 

@@ -6,7 +6,7 @@ package qos
 import (
 	"testing"
 
-	"github.com/omec-project/openapi/v2/models"
+	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 )
 
 // The two halves of one modification have to name the same flow. The NGAP release list resolves a
