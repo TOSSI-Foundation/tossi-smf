@@ -11,11 +11,10 @@ SPDX-License-Identifier: Apache-2.0
 # SMF
 
 SMF is a session management function in 5G architecture and acts as the anchor
-point to communicate with UPF (User Plane Function). SD-Core SMF supports
+point to communicate with UPF (User Plane Function). TOSSI Core SMF supports
 interaction with multiple UPFs. SMF supports handling dynamic slice
 configuration, removal and modification.
 
-Compliance of the 5G Network functions can be found at [5G Compliance](https://docs.sd-core.opennetworking.org/main/overview/3gpp-compliance-5g.html)
 
 ## SMF flow diagram
 
@@ -85,9 +84,7 @@ This includes some of the handling as listed below:
 
 ## How to use SMF
 
-Refer to the [SD-Core documentation](https://docs.sd-core.opennetworking.org/main/index.html)
 
 ## Reach out to us through
 
-1. #sdcore-dev channel in [Aether Community Slack](https://aether5g-project.slack.com)
-2. Raise Github [issues](https://github.com/omec-project/smf/issues/new)
+Raise a GitHub issue in this repository.

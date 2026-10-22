@@ -17,9 +17,9 @@ NPROCS                   := $(shell nproc)
 
 ## Docker configuration
 DOCKER_REGISTRY          ?=
-DOCKER_REPOSITORY        ?=
+DOCKER_REPOSITORY        ?= tossi/
 DOCKER_TAG               ?= $(VERSION)
-DOCKER_IMAGE_PREFIX      ?= 5gc-
+DOCKER_IMAGE_PREFIX      ?=
 DOCKER_IMAGENAME         := $(DOCKER_REGISTRY)$(DOCKER_REPOSITORY)$(DOCKER_IMAGE_PREFIX)$(PROJECT_NAME):$(DOCKER_TAG)
 DOCKER_BUILDKIT          ?= 1
 DEBUG_TOOLS              ?= false

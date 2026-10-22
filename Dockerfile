@@ -25,11 +25,11 @@ LABEL org.opencontainers.image.source="${VCS_URL}" \
     org.opencontainers.image.revision="${VCS_REF}" \
     org.opencontainers.image.url="${VCS_URL}" \
     org.opencontainers.image.title="smf" \
-    org.opencontainers.image.description="Aether 5G Core SMF Network Function" \
-    org.opencontainers.image.authors="Aether SD-Core <dev@lists.aetherproject.org>" \
-    org.opencontainers.image.vendor="Aether Project" \
+    org.opencontainers.image.description="TOSSI Core SMF Network Function" \
+    org.opencontainers.image.authors="TOSSI Core team" \
+    org.opencontainers.image.vendor="TOSSI" \
     org.opencontainers.image.licenses="Apache-2.0" \
-    org.opencontainers.image.documentation="https://docs.sd-core.aetherproject.org/"
+    org.opencontainers.image.documentation="${VCS_URL}"
 
 ARG DEBUG_TOOLS
 
