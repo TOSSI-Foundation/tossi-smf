@@ -621,7 +621,7 @@ func makePduCtxtModifyErrRsp(smContext *smf_context.SMContext, errStr string) *h
 			smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, PFCP SessionReleaseSuccess")
 			smContext.ChangeState(smf_context.SmStateInActivePending)
 			smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, SMContextState Change State:", smContext.SMContextState.String())
-		//TODO: i will uncomment this in next PR SDCORE-209
+		//TODO: i will uncomment this
 		//case smf_context.SessionReleaseTimeout:
 		//	fallthrough
 		case smf_context.SessionReleaseFailed:
