@@ -29,7 +29,7 @@ func InitialiseKafkaStream(config *factory.Configuration) error {
 	}
 
 	brokerUrl := "kafka:9092"
-	topicName := "sdcore-data-source-smf"
+	topicName := "tossi-data-source-smf"
 
 	if config.KafkaInfo.BrokerUri != "" && config.KafkaInfo.BrokerPort != 0 {
 		brokerUrl = fmt.Sprintf("%s:%d", config.KafkaInfo.BrokerUri, config.KafkaInfo.BrokerPort)
