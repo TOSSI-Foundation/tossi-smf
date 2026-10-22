@@ -11,7 +11,7 @@
 ### 2.1. DNN: `internet`
 - **Status:** Successfully connected.
 
-#### Example of current sdcore-5g-values.yaml configuration:
+#### Example of current TOSSI Core-5g-values.yaml configuration:
 
 device-groups:
   - name: "5g-gnbsim-user-group1"
@@ -70,12 +70,12 @@ device-groups:
 
 **Current Behavior:** The SMF selects UPF based on a simple mapping of DNN to UPF. For the `internet` DNN, the current configuration successfully establishes a PDU session.
 
-**Limitation:** This configuration does not handle scenarios where the same device must be part of multiple device groups with different DNNs but the same Slice ID. For example, the SMF fails to select the appropriate UPF for the `sdcore` DNN, resulting in a selection failure.
+**Limitation:** This configuration does not handle scenarios where the same device must be part of multiple device groups with different DNNs but the same Slice ID. For example, the SMF fails to select the appropriate UPF for the `TOSSI Core` DNN, resulting in a selection failure.
 
-### 2.2. DNN: `sdcore`
+### 2.2. DNN: `TOSSI Core`
 - **Issue:** SMF selection failure occurred.
 
-#### Here's an example of the intended sdcore-5g-values.yaml configuration for the `sdcore` DNN:
+#### Here's an example of the intended TOSSI Core-5g-values.yaml configuration for the `TOSSI Core` DNN:
 
 device-groups:
   - name: "5g-gnbsim-user-group1"
@@ -113,7 +113,7 @@ device-groups:
       - "001010000000009"
     ip-domain-name: "pool2"
     ip-domain-expanded:
-      dnn: sdcore
+      dnn: TOSSI Core
       dns-primary: "10.176.0.11"        # Value sent to UE
       mtu: 1460                        # Value sent to UE when PDU Session Established
       ue-ip-pool: "172.252.2.0/24"     # IP address pool for subscribers
@@ -161,7 +161,7 @@ device-groups:
                 - upf-name: "upf-2"
                   upf-port: 8805
 
-    **Intended Behavior:** The new design aims to enhance the SMF logic to support UPF selection based on both DNN and Slice ID. This improvement will enable the SMF to correctly handle multiple DNNs within the same Slice ID, ensuring accurate UPF selection and preventing issues like the current failure with the `sdcore` DNN.
+    **Intended Behavior:** The new design aims to enhance the SMF logic to support UPF selection based on both DNN and Slice ID. This improvement will enable the SMF to correctly handle multiple DNNs within the same Slice ID, ensuring accurate UPF selection and preventing issues like the current failure with the `TOSSI Core` DNN.
 
 ## 3. Proposed Changes
 
@@ -175,7 +175,7 @@ device-groups:
   - **Logic Enhancement:** Modify the existing logic to incorporate DNN and Slice ID as key criteria in UPF selection.
   - **PFCP Session Updates:** Update the SMF's PFCP session handling logic to include DNN information, ensuring compatibility with the new selection criteria.
 
-- **Expected Outcome:** By making these changes, the SMF will be able to accurately select the appropriate UPF based on the DNN and Slice ID, resolving issues like the one observed with the sdcore DNN.
+- **Expected Outcome:** By making these changes, the SMF will be able to accurately select the appropriate UPF based on the DNN and Slice ID, resolving issues like the one observed with the TOSSI Core DNN.
 
 ### 3.2. UPF Changes
 - **PFCP Association:**
