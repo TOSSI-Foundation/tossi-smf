@@ -11,6 +11,7 @@ import (
 
 	"github.com/Shiva-Marshall/Tossi-libs/openapi"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -18,7 +19,6 @@ import (
 	"github.com/omec-project/smf/producer"
 	"github.com/omec-project/smf/smferrors"
 	"github.com/omec-project/smf/transaction"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 )
 
 func (SmfTxnFsm) TxnInit(txn *transaction.Transaction) (transaction.TxnEvent, error) {

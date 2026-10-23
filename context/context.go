@@ -15,15 +15,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFManagement"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nudm_SDM"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
+	"github.com/Shiva-Marshall/Tossi-libs/util/drsm"
+	"github.com/google/uuid"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
-	"github.com/Shiva-Marshall/Tossi-libs/util/drsm"
 )
 
 func init() {

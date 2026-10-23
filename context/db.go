@@ -18,13 +18,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bytedance/sonic"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Namf_Communication"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Npcf_SMPolicyControl"
-	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/smf/logger"
 	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
 	"github.com/Shiva-Marshall/Tossi-libs/util/mongoapi"
+	"github.com/bytedance/sonic"
+	"github.com/omec-project/smf/factory"
+	"github.com/omec-project/smf/logger"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 

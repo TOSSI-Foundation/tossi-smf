@@ -10,8 +10,8 @@ import (
 	"strconv"
 
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/context"
 	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/omec-project/smf/context"
 )
 
 type PDUSessionInfo struct {

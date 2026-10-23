@@ -9,9 +9,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/gin-gonic/gin"
 )
 
 func TestRenderSmContextResponseUsesMultipartForErrorWithBinaryParts(t *testing.T) {

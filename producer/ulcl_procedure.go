@@ -9,10 +9,10 @@ import (
 	"net"
 	"reflect"
 
+	"github.com/Shiva-Marshall/Tossi-libs/util/flowdesc"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/pfcp/message"
-	"github.com/Shiva-Marshall/Tossi-libs/util/flowdesc"
 )
 
 func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.NodeID) {
