@@ -26,7 +26,6 @@ LABEL org.opencontainers.image.source="${VCS_URL}" \
     org.opencontainers.image.url="${VCS_URL}" \
     org.opencontainers.image.title="smf" \
     org.opencontainers.image.description="TOSSI Core SMF Network Function" \
-    org.opencontainers.image.authors="TOSSI Core team" \
     org.opencontainers.image.vendor="TOSSI" \
     org.opencontainers.image.licenses="Apache-2.0" \
     org.opencontainers.image.documentation="${VCS_URL}"
