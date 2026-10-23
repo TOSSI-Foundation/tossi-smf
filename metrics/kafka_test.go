@@ -6,8 +6,8 @@ package metrics
 import (
 	"testing"
 
-	"github.com/omec-project/smf/factory"
 	"github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
+	"github.com/omec-project/smf/factory"
 )
 
 var (

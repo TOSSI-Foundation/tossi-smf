@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mohae/deepcopy"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
+	"github.com/mohae/deepcopy"
 	"github.com/omec-project/smf/logger"
 )
 

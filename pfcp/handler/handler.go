@@ -12,6 +12,7 @@ import (
 	"net"
 
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
 	"github.com/omec-project/smf/consumer"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/factory"
@@ -22,7 +23,6 @@ import (
 	"github.com/omec-project/smf/pfcp/udp"
 	"github.com/omec-project/smf/producer"
 	"github.com/omec-project/smf/util"
-	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )

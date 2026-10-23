@@ -24,6 +24,8 @@ import (
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
 	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
+	"github.com/Shiva-Marshall/Tossi-libs/util/http2_util"
+	utilLogger "github.com/Shiva-Marshall/Tossi-libs/util/logger"
 	"github.com/omec-project/smf/callback"
 	"github.com/omec-project/smf/consumer"
 	smfContext "github.com/omec-project/smf/context"
@@ -39,8 +41,6 @@ import (
 	"github.com/omec-project/smf/pfcp/udp"
 	"github.com/omec-project/smf/pfcp/upf"
 	"github.com/omec-project/smf/polling"
-	"github.com/Shiva-Marshall/Tossi-libs/util/http2_util"
-	utilLogger "github.com/Shiva-Marshall/Tossi-libs/util/logger"
 	"github.com/urfave/cli/v3"
 )
 

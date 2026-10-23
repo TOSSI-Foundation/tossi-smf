@@ -14,12 +14,12 @@ import (
 
 	"github.com/Shiva-Marshall/Tossi-libs/nas"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 	"github.com/omec-project/smf/consumer"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/smferrors"
 	"github.com/omec-project/smf/transaction"
 	"github.com/omec-project/smf/util"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 )
 
 type pfcpAction struct {

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/factory"
 	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
+	"github.com/omec-project/smf/factory"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

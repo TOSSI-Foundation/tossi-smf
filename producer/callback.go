@@ -14,13 +14,13 @@ import (
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/utils"
+	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 	"github.com/omec-project/smf/consumer"
 	smfContext "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/qos"
 	"github.com/omec-project/smf/transaction"
 	"github.com/omec-project/smf/util"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
 )
 
 var (

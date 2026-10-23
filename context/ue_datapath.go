@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
-	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
 )
 
 type UEPreConfigPaths struct {

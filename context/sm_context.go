@@ -16,7 +16,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/google/uuid"
 	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
 	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Namf_Communication"
@@ -24,6 +23,9 @@ import (
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Npcf_SMPolicyControl"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
+	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
+	"github.com/google/uuid"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/metrics"
@@ -32,8 +34,6 @@ import (
 	errors "github.com/omec-project/smf/smferrors"
 	"github.com/omec-project/smf/transaction"
 	util "github.com/omec-project/smf/util"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
-	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
 	"go.uber.org/zap"
 )
 
