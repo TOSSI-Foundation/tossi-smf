@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mohae/deepcopy"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFManagement"
@@ -23,6 +22,7 @@ import (
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
 	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
 	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
+	"github.com/mohae/deepcopy"
 	smfContext "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -457,6 +457,17 @@ func SendNFDiscoveryUDM() (*models.ProblemDetails, error) {
 	return nil, nil
 }
 
+// searchServingAMFCached and searchServingAMFDirect look up the serving AMF in
+// NRF, through the NRF cache or directly. Tests replace them.
+var (
+	searchServingAMFCached = func(ctx context.Context, nrfUri string, opts Nnrf_NFDiscovery.ApiSearchNFInstancesRequest) (*models.SearchResult, error) {
+		return nrfCache.SearchNFInstances(ctx, nrfUri, models.NFTYPE_AMF, models.NFTYPE_SMF, opts)
+	}
+	searchServingAMFDirect = func(ctx context.Context, nrfUri string, opts Nnrf_NFDiscovery.ApiSearchNFInstancesRequest) (*models.SearchResult, error) {
+		return SendNrfForNfInstance(ctx, nrfUri, models.NFTYPE_AMF, models.NFTYPE_SMF, opts)
+	}
+)
+
 func SendNFDiscoveryServingAMF(smContext *smfContext.SMContext) (*models.ProblemDetails, error) {
 	localVarOptionals := Nnrf_NFDiscovery.ApiSearchNFInstancesRequest{}
 
@@ -467,14 +478,20 @@ func SendNFDiscoveryServingAMF(smContext *smfContext.SMContext) (*models.Problem
 	ctx := context.Background()
 	smfSelf := smfContext.SMF_Self()
 	if smfSelf.EnableNrfCaching {
-		result, localErr = nrfCache.SearchNFInstances(ctx, smfSelf.NrfUri, models.NFTYPE_AMF, models.NFTYPE_SMF, localVarOptionals)
+		result, localErr = searchServingAMFCached(ctx, smfSelf.NrfUri, localVarOptionals)
+		if localErr == nil && (result == nil || len(result.NfInstances) == 0) {
+			// The cache misses an AMF that registered after it was filled,
+			// e.g. a restarted AMF with a new instance id. Ask NRF directly.
+			smContext.SubConsumerLog.Warnf("serving AMF %s not in NRF cache, querying NRF", smContext.ServingNfId)
+			result, localErr = searchServingAMFDirect(ctx, smfSelf.NrfUri, localVarOptionals)
+		}
 	} else {
-		result, localErr = SendNrfForNfInstance(ctx, smfSelf.NrfUri, models.NFTYPE_AMF, models.NFTYPE_SMF, localVarOptionals)
+		result, localErr = searchServingAMFDirect(ctx, smfSelf.NrfUri, localVarOptionals)
 	}
 
 	if localErr == nil {
-		if result.NfInstances == nil {
-			return nil, openapi.ReportError("NfInstances is nil")
+		if result == nil || len(result.NfInstances) == 0 {
+			return nil, openapi.ReportError("serving AMF %s not found in NRF", smContext.ServingNfId)
 		}
 		smContext.SubConsumerLog.Info("send NF Discovery Serving AMF Successful")
 		smContext.AMFProfile = deepcopy.Copy(result.NfInstances[0]).(models.NFProfileDiscovery)
