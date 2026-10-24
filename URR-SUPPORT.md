@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 TOSSI Foundation
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # SMF URR (Usage Reporting) support — feature add-on
 
 This document describes the addition of **URR (Usage Reporting Rule)** support to the TOSSI Core SMF
