@@ -1,5 +1,6 @@
+// SPDX-FileCopyrightText: 2026 TOSSI Foundation
 // SPDX-License-Identifier: Apache-2.0
-//
+
 // Per-subscriber (SUPI) persistent volume accounting.
 //
 // The URR the SMF installs on the UPF enforces a quota per *PDU session* — its
