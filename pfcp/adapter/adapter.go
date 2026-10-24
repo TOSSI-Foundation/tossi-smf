@@ -8,6 +8,7 @@ import (
 	"net"
 	"sync"
 
+	"github.com/omec-project/smf/consumer"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/pfcp/udp"
@@ -274,8 +275,18 @@ func HandlePfcpSessionEstablishmentResponse(msg *udp.Message) {
 			}
 
 			// Update with one received from UPF
+			oldIp := smContext.PDUAddress.Ip
 			smContext.PDUAddress.Ip = ueIPAddress
 			smContext.PDUAddress.UpfProvided = true
+
+			// The PCF association was created with the SMF's own address.
+			if !oldIp.Equal(ueIPAddress) {
+				go func(sm *context.SMContext, oldIp, newIp net.IP) {
+					if err := consumer.SendSMPolicyUeIpChange(sm, oldIp, newIp); err != nil {
+						sm.SubPfcpLog.Warnln(err)
+					}
+				}(smContext, oldIp, ueIPAddress)
+			}
 		}
 
 		// Store F-TEID created by UPF

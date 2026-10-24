@@ -9,6 +9,7 @@ package consumer
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 
 	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
@@ -139,6 +140,36 @@ func SendSMPolicyAssociationDelete(smContext *smf_context.SMContext, smDelReq *m
 		}()
 		return httpRsp.StatusCode, nil
 	}
+}
+
+// SendSMPolicyUeIpChange tells the PCF that the UE address changed after the
+// policy association was created (trigger UE_IP_CH, TS 29.512). This happens
+// when the UPF assigns the UE address: the association still carries the
+// address the SMF picked, so AF requests addressed by UE IP find nothing.
+var SendSMPolicyUeIpChange = func(smContext *smf_context.SMContext, oldIp, newIp net.IP) error {
+	if smContext.SMPolicyClient == nil || newIp.To4() == nil {
+		return nil
+	}
+	upd := models.SmPolicyUpdateContextData{
+		RepPolicyCtrlReqTriggers: []models.PolicyControlRequestTrigger{models.POLICYCONTROLREQUESTTRIGGER_UE_IP_CH},
+	}
+	upd.SetIpv4Address(newIp.To4().String())
+	if v4 := oldIp.To4(); v4 != nil && !v4.IsUnspecified() {
+		upd.SetRelIpv4Address(v4.String())
+	}
+
+	smPolicyID := fmt.Sprintf("%s-%d", smContext.Supi, smContext.PDUSessionID)
+	api := smContext.SMPolicyClient.IndividualSMPolicyDocumentAPI
+	_, httpRsp, err := api.UpdateSMPolicyExecute(api.UpdateSMPolicy(context.Background(), smPolicyID).SmPolicyUpdateContextData(upd))
+	if httpRsp != nil && httpRsp.Body != nil {
+		if rspCloseErr := httpRsp.Body.Close(); rspCloseErr != nil {
+			logger.ConsumerLog.Errorf("UpdateSMPolicy response body cannot close: %+v", rspCloseErr)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("sm policy update (UE_IP_CH) failed: %w", err)
+	}
+	return nil
 }
 
 func validateSmPolicyDecision(smPolicy *models.SmPolicyDecision) error {
