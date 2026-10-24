@@ -766,7 +766,7 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 		// Attach a Usage Reporting Rule (URR) so a URR-capable UPF (e.g. eUPF)
 		// meters this downlink flow and enforces a volume quota. Threshold/quota
 		// come from smfcfg (configuration.urr); attach only if urr.enable is set.
-		if urrCfg := factory.SmfConfig.Configuration.Urr; urrCfg != nil && urrCfg.Enable {
+		if urrCfg := urrConfig(); urrCfg != nil && urrCfg.Enable {
 			volCap := urrCfg.VolumeQuotaBytes
 			if volCap == 0 {
 				volCap = UrrDefaultVolumeQuota
@@ -995,4 +995,12 @@ func BuildGBR(qosData *models.QosData) *GBR {
 		gbr.DLGBR = util.BitRateTokbps(util.NormalizeBitRate(gbrdl))
 	}
 	return gbr
+}
+
+// urrConfig returns the URR settings, or nil when no configuration is loaded.
+func urrConfig() *factory.Urr {
+	if factory.SmfConfig.Configuration == nil {
+		return nil
+	}
+	return factory.SmfConfig.Configuration.Urr
 }
