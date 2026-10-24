@@ -86,23 +86,48 @@ func (a *IPAllocator) Allocate(imsi string) (net.IP, error) {
 		}
 	}
 
-	if offset, err := a.g.allocate(); err != nil {
+	if id, err := a.g.allocate(); err != nil {
 		return nil, errors.New("ip allocation failed" + err.Error())
 	} else {
-		smfCountStr := os.Getenv("SMF_COUNT")
-		if smfCountStr == "" {
-			smfCountStr = "1"
-		}
-		smfCount, err := strconv.Atoi(smfCountStr)
-		if err != nil {
-			logger.CtxLog.Errorf("failed to convert SMF_COUNT to int: %v", err)
-		}
-		ip := IPAddrWithOffset(a.ipNetwork.IP, int(offset)+(smfCount-1)*5000)
+		ip := IPAddrWithOffset(a.ipNetwork.IP, int(a.idToOffset(id)))
 		logger.CtxLog.Infof("unique id - ip %v", ip)
-		logger.CtxLog.Infof("unique id - offset %v", offset)
-		logger.CtxLog.Infof("unique id - smfCount %v", smfCount)
+		logger.CtxLog.Infof("unique id - id %v, instance shift %v", id, a.instanceShift())
 		return ip, nil
 	}
+}
+
+// instanceShift spreads SMF instances over the pool, 5000 addresses apart.
+// SMF_COUNT is set at startup from a counter in the database.
+func (a *IPAllocator) instanceShift() int64 {
+	smfCountStr := os.Getenv("SMF_COUNT")
+	if smfCountStr == "" {
+		return 0
+	}
+	smfCount, err := strconv.Atoi(smfCountStr)
+	if err != nil || smfCount < 1 {
+		logger.CtxLog.Errorf("invalid SMF_COUNT %q", smfCountStr)
+		return 0
+	}
+	return int64(smfCount-1) * 5000
+}
+
+// idToOffset maps a pool id (1..maxValue) to an address offset inside the
+// pool, shifted per SMF instance and wrapped so it never leaves the pool.
+func (a *IPAllocator) idToOffset(id int64) int64 {
+	n := a.g.maxValue
+	if n <= 0 {
+		return id
+	}
+	return (id-1+a.instanceShift())%n + 1
+}
+
+// offsetToId is the inverse of idToOffset.
+func (a *IPAllocator) offsetToId(offset int64) int64 {
+	n := a.g.maxValue
+	if n <= 0 {
+		return offset
+	}
+	return ((offset-1-a.instanceShift()%n)%n+n)%n + 1
 }
 
 func (a *IPAllocator) ReserveStaticIps(ips *map[string]string) {
@@ -117,7 +142,7 @@ func (a *IPAllocator) ReserveStaticIps(ips *map[string]string) {
 
 func (a *IPAllocator) BlockIp(ip net.IP) {
 	offset := IPAddrOffset(ip, a.ipNetwork.IP)
-	a.g.block(int64(offset))
+	a.g.block(a.offsetToId(int64(offset)))
 }
 
 func (a *IPAllocator) Release(imsi string, ip net.IP) {
@@ -130,7 +155,7 @@ func (a *IPAllocator) Release(imsi string, ip net.IP) {
 	}
 
 	offset := IPAddrOffset(ip, a.ipNetwork.IP)
-	a.g.release(int64(offset))
+	a.g.release(a.offsetToId(int64(offset)))
 }
 
 type _IDPool struct {
