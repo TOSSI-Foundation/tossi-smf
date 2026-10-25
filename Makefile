@@ -144,8 +144,8 @@ check-reuse: ## Check REUSE compliance
 	@docker run --rm \
 		-v $(CURDIR):/$(PROJECT_NAME) \
 		-w /$(PROJECT_NAME) \
-		omecproject/reuse-verify:latest \
-		reuse lint
+		fsfe/reuse:latest \
+		lint
 
 check: fmt lint check-reuse ## Run all code quality checks
 
@@ -155,7 +155,7 @@ clean: ## Clean build artifacts
 	@rm -rf $(BIN_DIR)
 	@rm -rf $(COVERAGE_DIR)
 	@rm -rf vendor
-	@docker system prune -f --filter label=org.opencontainers.image.source="https://github.com/omec-project/$(PROJECT_NAME)" 2>/dev/null || true
+	@docker system prune -f --filter label=org.opencontainers.image.source="$(DOCKER_LABEL_VCS_URL)" 2>/dev/null || true
 
 print-version: ## Print current version
 	@echo $(VERSION)
