@@ -240,8 +240,8 @@ they reach eUPF intact.
 The Dockerfile uses a `golang:1.26.5-bookworm` builder (`make all`) → `alpine` runtime.
 
 ```bash
-cd sdcore-smf
-docker build -t sdcore-smf:urr .
+cd smf
+docker build -t tossi/smf:urr .
 ```
 
 Compile check (whole module) used during development:
@@ -258,11 +258,11 @@ docker run --rm -v "$PWD":/app -w /app golang:1.26.5-bookworm \
 Same loop used for eUPF — import into the RKE2 cluster's containerd and swap the deployment image:
 
 ```bash
-docker save sdcore-smf:urr | sudo /var/lib/rancher/rke2/bin/ctr -n k8s.io images import -
-kubectl -n aether-5gc set image deploy/smf smf=docker.io/library/sdcore-smf:urr
-kubectl -n aether-5gc patch deploy smf --type=json \
+docker save tossi/smf:urr | sudo /var/lib/rancher/rke2/bin/ctr -n k8s.io images import -
+kubectl -n tossi-core set image deploy/smf smf=docker.io/tossi/smf:urr
+kubectl -n tossi-core patch deploy smf --type=json \
   -p='[{"op":"replace","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"Never"}]'
-kubectl -n aether-5gc rollout status deploy/smf
+kubectl -n tossi-core rollout status deploy/smf
 # then re-associate (adapter → smf) and attach a fresh UE
 ```
 

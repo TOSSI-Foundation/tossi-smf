@@ -18,9 +18,9 @@ updates:
       time: "21:00"
       timezone: "America/Los_Angeles"
     groups:
-      omec-project:
+      tossi-libs:
         patterns:
-          - "github.com/omec-project/*"
+          - "github.com/Shiva-Marshall/Tossi-libs"
   - package-ecosystem: github-actions
     directory: /
     schedule:
