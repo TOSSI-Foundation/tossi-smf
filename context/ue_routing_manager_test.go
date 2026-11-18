@@ -8,7 +8,7 @@ package context
 import (
 	"testing"
 
-	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
 )
 
 const testSupiImsi001 = "imsi-001"

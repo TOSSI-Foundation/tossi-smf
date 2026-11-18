@@ -48,7 +48,7 @@ func InitConfigFactory(f string) error {
 
 	if SmfConfig.Configuration.WebuiUri == "" {
 		SmfConfig.Configuration.WebuiUri = "http://webui:5001"
-		logger.CfgLog.Infof("webuiUri not set in configuration file. Using %v", SmfConfig.Configuration.WebuiUri)
+		logger.CfgLog.Infow("NMS address not set in the configuration file: using the default", "nms", SmfConfig.Configuration.WebuiUri)
 		return nil
 	}
 	err = validateWebuiUri(SmfConfig.Configuration.WebuiUri)
@@ -61,10 +61,10 @@ func validateWebuiUri(uri string) error {
 		return err
 	}
 	if parsedUrl.Scheme != "http" && parsedUrl.Scheme != "https" {
-		return fmt.Errorf("unsupported scheme for webuiUri: %s", parsedUrl.Scheme)
+		return fmt.Errorf("unsupported scheme for the NMS address (webuiUri): %s", parsedUrl.Scheme)
 	}
 	if parsedUrl.Hostname() == "" {
-		return fmt.Errorf("missing host in webuiUri")
+		return fmt.Errorf("the NMS address (webuiUri) has no host")
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func CheckConfigVersion() error {
 			currentVersion, SMF_EXPECTED_CONFIG_VERSION)
 	}
 
-	logger.CfgLog.Infof("SMF config version [%s]", currentVersion)
+	logger.CfgLog.Infow("SMF config version", "current_version", currentVersion)
 
 	currentVersion = UERoutingConfig.GetVersion()
 
@@ -100,7 +100,7 @@ func CheckConfigVersion() error {
 			currentVersion, UE_ROUTING_EXPECTED_CONFIG_VERSION)
 	}
 
-	logger.CfgLog.Infof("UE-Routing config version [%s]", currentVersion)
+	logger.CfgLog.Infow("UE-Routing config version", "current_version", currentVersion)
 
 	return nil
 }

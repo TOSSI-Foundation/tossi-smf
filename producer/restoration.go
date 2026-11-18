@@ -7,12 +7,13 @@ import (
 	gocontext "context"
 	"errors"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"runtime/debug"
 	"sync"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/consumer"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
@@ -172,8 +173,7 @@ func RestoreSessionsOnUPF(nodeID context.NodeID, recovery time.Time) {
 			// Nothing to store: LoadOrStore did not replace the entry when it loaded one, so the run
 			// already repairing this restart is still the recorded one. Re-storing it would risk
 			// clobbering a newer run that a concurrent detection had put there in the meantime.
-			logger.PfcpLog.Infof("UPF[%s] restart already being restored; this is the same restart seen "+
-				"on another exchange, not a second one", nodeIP)
+			logger.PfcpLog.Infow("UPF restart already being restored; this is the same restart seen on another exchange, not a second one", "upf", nodeIP)
 			return
 		}
 		// The node restarted again while we were still repairing the last restart. Everything the
@@ -184,7 +184,7 @@ func RestoreSessionsOnUPF(nodeID context.NodeID, recovery time.Time) {
 		}
 		run.displacedAPriorRun = true
 		restorationsInProgress.Store(nodeIP, run)
-		logger.PfcpLog.Warnf("UPF[%s] restarted again during a restoration; the one in progress is abandoned", nodeIP)
+		logger.PfcpLog.Warnw("UPF restarted again during a restoration; the one in progress is abandoned", "upf", nodeIP)
 	}
 
 	restorationGoroutines.Add(1)
@@ -196,7 +196,7 @@ func RestoreSessionsOnUPF(nodeID context.NodeID, recovery time.Time) {
 		// restart into an SMF restart that loses every session on every UPF, not just this one.
 		defer func() {
 			if r := recover(); r != nil {
-				logger.PfcpLog.Errorf("UPF[%s] restoration panicked and was abandoned: %v\n%s", nodeIP, r, debug.Stack())
+				logger.PfcpLog.Errorw("UPF restoration panicked and was abandoned", "upf", nodeIP, "r", tossilog.Text(r), "stack", debug.Stack())
 			}
 		}()
 		restoreSessions(nodeID, nodeIP, run)
@@ -227,13 +227,9 @@ func enumerateWithRetry(nodeID context.NodeID, nodeIP string, run *restorationRu
 				// could be restored" reads as a defect in the restoration rather than two runs
 				// handing over.
 				if run.displacedAPriorRun {
-					logger.PfcpLog.Warnf("UPF[%s] found nothing on %d attempt(s) and %d session(s) could "+
-						"not be examined; the restoration this one displaced has not released them yet, "+
-						"so they are left to the sweep that follows", nodeIP, attempt+1, len(unexaminable))
+					logger.PfcpLog.Warnw("UPF found nothing on attempt(s) and session(s) could not be examined; the restoration this one displaced has not released them yet, so they are left to the sweep that follows", "upf", nodeIP, "attempt", attempt+1, "unexaminable_count", len(unexaminable))
 				} else {
-					logger.PfcpLog.Errorf("UPF[%s] found nothing on %d attempt(s) and %d session(s) could "+
-						"not be examined; %d of those were last seen anchored here",
-						nodeIP, attempt+1, len(unexaminable), attributableTo(nodeIP, unexaminable))
+					logger.PfcpLog.Errorw("UPF found nothing on attempt(s) and session(s) could not be examined; of those were last seen anchored here", "upf", nodeIP, "attempt", attempt+1, "unexaminable_count", len(unexaminable), "attributable_to", attributableTo(nodeIP, unexaminable))
 				}
 			}
 			return anchored, unexaminable, establishing
@@ -257,9 +253,7 @@ func restoreSessions(nodeID context.NodeID, nodeIP string, run *restorationRun) 
 		// error naming the locked sweep and the line claiming there was nothing to do were logged
 		// one after the other, and the metric agreed with the wrong one.
 		if stranded := attributableTo(nodeIP, unexaminable); stranded > 0 {
-			logger.PfcpLog.Errorf("UPF[%s] restarted and %d session(s) last seen anchored on it could not be "+
-				"examined within %s; they are left unrestored, not absent (%d session(s) were unexaminable "+
-				"in total, the rest belong elsewhere)", nodeIP, stranded, enumerationWindow, len(unexaminable))
+			logger.PfcpLog.Errorw("UPF restarted and session(s) last seen anchored on it could not be examined within; they are left unrestored, not absent (session(s) were unexaminable in total, the rest belong elsewhere)", "upf", nodeIP, "stranded", stranded, "enumeration_window", enumerationWindow, "unexaminable_count", len(unexaminable))
 			metrics.SetUpfUnrestoredSessions(context.SMF_Self().NfInstanceID, nodeIP, stranded)
 			return
 		}
@@ -267,21 +261,19 @@ func restoreSessions(nodeID context.NodeID, nodeIP string, run *restorationRun) 
 			// Unexaminable, but none of them was ever seen on this node. Saying nothing is anchored
 			// here is the best available answer, and claiming otherwise would put another node's
 			// problem under this node's label.
-			logger.PfcpLog.Warnf("UPF[%s] restarted with nothing anchored on it that could be found; "+
-				"%d session(s) elsewhere could not be examined", nodeIP, len(unexaminable))
+			logger.PfcpLog.Warnw("UPF restarted with nothing anchored on it that could be found; session(s) elsewhere could not be examined", "upf", nodeIP, "unexaminable_count", len(unexaminable))
 		}
 		if establishing > 0 {
 			// Not an empty node. These are being set up right now and their own establishment owns
 			// them; restoration must not touch one, but nor should it report the node as bare.
-			logger.PfcpLog.Infof("UPF[%s] restarted with no established sessions to restore; %d are "+
-				"still being set up and are left to the paths establishing them", nodeIP, establishing)
+			logger.PfcpLog.Infow("UPF restarted with no established sessions to restore; are still being set up and are left to the paths establishing them", "upf", nodeIP, "establishing", establishing)
 		} else {
-			logger.PfcpLog.Infof("UPF[%s] restarted with no sessions anchored on it; nothing to restore", nodeIP)
+			logger.PfcpLog.Infow("UPF restarted with no sessions anchored on it; nothing to restore", "upf", nodeIP)
 		}
 		metrics.SetUpfUnrestoredSessions(context.SMF_Self().NfInstanceID, nodeIP, 0)
 		return
 	}
-	logger.PfcpLog.Infof("UPF[%s] restarted; restoring %d session(s)", nodeIP, len(anchored))
+	logger.PfcpLog.Infow("UPF restarted; restoring session(s)", "upf", nodeIP, "anchored_count", len(anchored))
 	rememberAnchored(nodeIP, anchored)
 
 	// Every anchored session is currently not carrying traffic; the gauge falls as they come back,
@@ -294,8 +286,7 @@ func restoreSessions(nodeID context.NodeID, nodeIP string, run *restorationRun) 
 	consecutiveFailedWaves := 0
 	for wave := 0; wave < len(anchored); wave += maxRestorationsInFlight {
 		if run.isSuperseded() {
-			logger.PfcpLog.Warnf("UPF[%s] restoration abandoned after %d of %d session(s): superseded by a later restart",
-				nodeIP, restored, len(anchored))
+			logger.PfcpLog.Warnw("UPF restoration abandoned after of session(s): superseded by a later restart", "upf", nodeIP, "restored", restored, "anchored_count", len(anchored))
 			// Deliberately without resolving the failures collected so far. They are still anchored
 			// on the node, so the run that superseded this one enumerates them again and may well
 			// restore them against the incarnation that is now current. Releasing them here would
@@ -335,9 +326,7 @@ func restoreSessions(nodeID context.NodeID, nodeIP string, run *restorationRun) 
 		if len(sent) > 0 && settled.answered == 0 {
 			consecutiveFailedWaves++
 			if consecutiveFailedWaves >= maxConsecutiveFailedWaves {
-				logger.PfcpLog.Errorf("UPF[%s] restoration stopped after %d consecutive wave(s) with no response: "+
-					"%d restored, %d not restored, %d never attempted, %d could not be examined",
-					nodeIP, consecutiveFailedWaves, restored, len(unrestored), skipped, unknown)
+				logger.PfcpLog.Errorw("UPF restoration stopped after consecutive wave(s) with no response restored, not restored, never attempted, could not be examined", "upf", nodeIP, "consecutive_failed_waves", consecutiveFailedWaves, "restored", restored, "unrestored_count", len(unrestored), "skipped", skipped, "unknown", unknown)
 				finish(nodeIP, restored, skipped, unknown, gone, unrestored)
 				return
 			}
@@ -346,9 +335,7 @@ func restoreSessions(nodeID context.NodeID, nodeIP string, run *restorationRun) 
 		}
 	}
 
-	logger.PfcpLog.Infof("UPF[%s] restoration complete: %d restored, %d not restored, %d not attempted "+
-		"(busy, purged, or no longer live), %d could not be examined, %d no longer on this node",
-		nodeIP, restored, len(unrestored), skipped, unknown, gone)
+	logger.PfcpLog.Infow("UPF restoration complete restored, not restored, not attempted (busy, purged, or no longer live), could not be examined, no longer on this node", "upf", nodeIP, "restored", restored, "unrestored_count", len(unrestored), "skipped", skipped, "unknown", unknown, "gone", gone)
 	finish(nodeIP, restored, skipped, unknown, gone, unrestored)
 }
 
@@ -389,7 +376,7 @@ func reissue(smContext *context.SMContext, nodeIP string) bool {
 	// as easily be restored on the next sweep. This bounds how long restoration waits; sending
 	// outside the lock, below, bounds how long it holds.
 	if !tryLockFor(&smContext.SMLock, lockAcquireTimeout) {
-		smContext.SubPfcpLog.Infof("session is busy; leaving it for the next sweep")
+		smContext.SubPfcpLog.Infow("Session is busy; leaving it for the next sweep")
 		return false
 	}
 	unlocked := false
@@ -412,14 +399,14 @@ func reissue(smContext *context.SMContext, nodeIP string) bool {
 	// replacement is waiting for this very lock, so restoring it would repair something that is
 	// about to be discarded while delaying the session taking its place.
 	if smContext.LocalPurged {
-		smContext.SubPfcpLog.Infof("session has been purged and replaced; not restoring it")
+		smContext.SubPfcpLog.Infow("Session has been purged and replaced; not restoring it")
 		return false
 	}
 	// Restoration walks every session anchored on the node, including any caught part-way through
 	// establishment or teardown. The activation path dereferences the tunnel, so a session without
 	// one is skipped rather than allowed to panic a goroutine that is repairing an outage.
 	if smContext.Tunnel == nil {
-		smContext.SubPfcpLog.Warnf("session has no tunnel and cannot be restored")
+		smContext.SubPfcpLog.Warnw("Session has no tunnel and cannot be restored")
 		return false
 	}
 
@@ -441,7 +428,7 @@ func reissue(smContext *context.SMContext, nodeIP string) bool {
 	// enumeration, so we should not steal a response that a first-time establishment is awaiting.
 	select {
 	case <-smContext.SBIPFCPCommunicationChan:
-		smContext.SubPfcpLog.Debugf("discarded an unconsumed PFCP response from an earlier restoration")
+		smContext.SubPfcpLog.Debugw("Discarded an unconsumed PFCP response from an earlier restoration")
 	default:
 	}
 
@@ -556,8 +543,7 @@ func markRulesUncreated(smContext *context.SMContext, nodeIP string) {
 			}
 		}
 	}
-	smContext.SubPfcpLog.Infof("marked %d rule(s) for UPF[%s] as not yet installed, so the "+
-		"re-establishment carries all of them", rules, nodeIP)
+	smContext.SubPfcpLog.Infow("Marked rule(s) as not yet installed, so the re-establishment carries all of them", "rules", rules, "upf", nodeIP)
 }
 
 // pinUplinkTunnelsToTheirExistingTeids makes the re-installed uplink PDRs name the tunnel the RAN is
@@ -589,10 +575,7 @@ func pinUplinkTunnelsToTheirExistingTeids(smContext *context.SMContext, nodeIP s
 				// F-TEID carrying the V4 flag and no address is malformed and the UPF rejects the
 				// whole establishment, so the pin is skipped instead -- and a silent skip is
 				// indistinguishable, from outside, from a pin that worked.
-				smContext.SubPfcpLog.Warnf("uplink tunnel NOT pinned for UPF[%s]: no N3 address "+
-					"(session type %d, %d N3 interface(s)); the UPF will choose a new TEID and the RAN "+
-					"will keep sending on the old one",
-					nodeIP, smContext.SelectedPDUSessionType, n3InterfaceCount(node.UPF))
+				smContext.SubPfcpLog.Warnw("Uplink tunnel NOT pinned: no N3 address (session type, N3 interface(s)); the UPF will choose a new TEID and the RAN will keep sending on the old one", "upf", nodeIP, "selected_pdu_session_type", smContext.SelectedPDUSessionType, "n3_interface_count", n3InterfaceCount(node.UPF))
 				skipped++
 				continue
 			}
@@ -614,14 +597,12 @@ func pinUplinkTunnelsToTheirExistingTeids(smContext *context.SMContext, nodeIP s
 			}
 			pinned += nodePinned
 			if nodePinned > 0 {
-				smContext.SubPfcpLog.Infof("uplink tunnel pinned for UPF[%s]: TEID %#x at %s, %d rule(s)",
-					nodeIP, node.UpLinkTunnel.TEID, access, nodePinned)
+				smContext.SubPfcpLog.Infow("Uplink tunnel pinned at, rule(s)", "upf", nodeIP, "teid", fmt.Sprintf("%x", node.UpLinkTunnel.TEID), "access", access, "node_pinned", nodePinned)
 			}
 		}
 	}
 	if pinned == 0 && skipped == 0 {
-		smContext.SubPfcpLog.Warnf("uplink tunnel NOT pinned for UPF[%s]: no uplink rule on this node "+
-			"carried a tunnel to preserve", nodeIP)
+		smContext.SubPfcpLog.Warnw("Uplink tunnel NOT pinned: no uplink rule on this node carried a tunnel to preserve", "upf", nodeIP)
 	}
 }
 
@@ -644,9 +625,7 @@ func pinUeAddress(smContext *context.SMContext, pdr *context.PDR) {
 	if !pdr.PDI.UEIPAddress.CHV4 && pdr.PDI.UEIPAddress.Ipv4Address.Equal(smContext.PDUAddress.Ip) {
 		return
 	}
-	smContext.SubPfcpLog.Infof("re-installed rule asked the UPF to choose a UE address (CHV4=%t, "+
-		"carried %v); naming the address in use instead, %s",
-		pdr.PDI.UEIPAddress.CHV4, pdr.PDI.UEIPAddress.Ipv4Address, smContext.PDUAddress.Ip)
+	smContext.SubPfcpLog.Infow("Re-installed rule asked the UPF to choose a UE address (CHV4, carried); naming the address in use instead", "chv4", pdr.PDI.UEIPAddress.CHV4, "ipv4_address", tossilog.Text(pdr.PDI.UEIPAddress.Ipv4Address), "ip", smContext.PDUAddress.Ip)
 
 	// Clearing CHV4 is the whole of it. Setting the address while the choose flag is still set
 	// changes nothing: the user plane ignores the value and allocates from its own pool, which a
@@ -788,14 +767,14 @@ func resolveUnrestorable(unrestored []*context.SMContext, nodeIP string) (notRel
 	}
 	released := 0
 	for _, smContext := range unrestored {
-		smContext.SubPfcpLog.Errorf("session could not be restored on UPF[%s]; releasing it", nodeIP)
+		smContext.SubPfcpLog.Errorw("Session could not be restored; releasing it", "upf", nodeIP)
 		if err := releaseOneSession(smContext); err != nil {
-			smContext.SubPfcpLog.Errorf("releasing the unrestorable session failed: %v", err)
+			smContext.SubPfcpLog.Errorw("Releasing the unrestorable session failed", "error", err)
 			continue
 		}
 		released++
 	}
-	logger.PfcpLog.Errorf("UPF[%s] %d session(s) could not be restored, %d released", nodeIP, len(unrestored), released)
+	logger.PfcpLog.Errorw("UPF session(s) could not be restored, released", "upf", nodeIP, "unrestored_count", len(unrestored), "released", released)
 	metrics.AddUpfRestorationStats(context.SMF_Self().NfInstanceID, nodeIP, "released", released)
 	return len(unrestored) - released
 }
@@ -885,7 +864,7 @@ func releaseUnrestorableSession(smContext *context.SMContext) error {
 	}
 
 	if err := deleteSmPolicy(smContext); err != nil {
-		smContext.SubPduSessLog.Errorf("terminating the SM policy association failed: %v", err)
+		smContext.SubPduSessLog.Errorw("Terminating the SM policy association failed", "error", err)
 		if firstErr == nil {
 			firstErr = err
 		}
@@ -992,7 +971,7 @@ func waitForAssociation(nodeID context.NodeID, nodeIP string, run *restorationRu
 		}
 		upf := context.RetrieveUPFNodeByNodeID(nodeID)
 		if upf == nil {
-			logger.PfcpLog.Errorf("UPF[%s] is no longer known; abandoning the restoration", nodeIP)
+			logger.PfcpLog.Errorw("UPF is no longer known; abandoning the restoration", "upf", nodeIP)
 			return false
 		}
 		upf.UpfLock.RLock()
@@ -1002,8 +981,7 @@ func waitForAssociation(nodeID context.NodeID, nodeIP string, run *restorationRu
 			return true
 		}
 		if !time.Now().Before(deadline) {
-			logger.PfcpLog.Errorf("UPF[%s] did not re-associate within %s; sessions are left un-restored "+
-				"rather than established into a node that cannot accept them", nodeIP, associationWaitTimeout)
+			logger.PfcpLog.Errorw("UPF did not re-associate within; sessions are left un-restored rather than established into a node that cannot accept them", "upf", nodeIP, "association_wait_timeout", associationWaitTimeout)
 			return false
 		}
 		time.Sleep(restorationPollInterval)

@@ -18,7 +18,7 @@ package callback
 import (
 	"net/http"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/utils"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
 	"github.com/gin-gonic/gin"
 )
 

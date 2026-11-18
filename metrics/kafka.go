@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
+	mi "github.com/TOSSI-Foundation/Tossi-libs/util/metricinfo"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
 	"github.com/segmentio/kafka-go"
@@ -24,7 +24,7 @@ var StatWriter Writer
 
 func InitialiseKafkaStream(config *factory.Configuration) error {
 	if !*config.KafkaInfo.EnableKafka {
-		logger.KafkaLog.Warnln("Kafka is disabled")
+		logger.KafkaLog.Warnw("Kafka is disabled")
 		return nil
 	}
 
@@ -35,13 +35,13 @@ func InitialiseKafkaStream(config *factory.Configuration) error {
 		brokerUrl = fmt.Sprintf("%s:%d", config.KafkaInfo.BrokerUri, config.KafkaInfo.BrokerPort)
 	}
 
-	logger.KafkaLog.Debugf("initialise kafka broker url: %s", brokerUrl)
+	logger.KafkaLog.Debugw("Initialise kafka broker url", "broker_url", brokerUrl)
 
 	if config.KafkaInfo.Topic != "" {
 		topicName = config.KafkaInfo.Topic
 	}
 
-	logger.KafkaLog.Debugf("initialise kafka Topic: %s", topicName)
+	logger.KafkaLog.Debugw("Initialise kafka Topic", "topic_name", topicName)
 
 	producer := kafka.Writer{
 		Addr:                   kafka.TCP(brokerUrl),
@@ -61,7 +61,7 @@ func InitialiseKafkaStream(config *factory.Configuration) error {
 		// surface here instead.
 		Completion: func(msgs []kafka.Message, err error) {
 			if err != nil {
-				logger.KafkaLog.Errorf("kafka async delivery error for %d message(s): %v", len(msgs), err)
+				logger.KafkaLog.Errorw("Kafka async delivery error for message(s)", "msgs_count", len(msgs), "error", err)
 			}
 		},
 	}
@@ -70,7 +70,7 @@ func InitialiseKafkaStream(config *factory.Configuration) error {
 		kafkaWriter: &producer,
 	}
 
-	logger.KafkaLog.Debugf("initialising kafka stream with url[%s], topic[%s]", brokerUrl, topicName)
+	logger.KafkaLog.Debugw("Initialising kafka stream with url", "broker_url", brokerUrl, "topic_name", topicName)
 	return nil
 }
 
@@ -87,7 +87,7 @@ func (writer Writer) SendMessage(message []byte) error {
 	}
 	msg := kafka.Message{Value: message}
 	if err := writer.kafkaWriter.WriteMessages(context.Background(), msg); err != nil {
-		logger.KafkaLog.Errorf("kafka send message write error: %s", err.Error())
+		logger.KafkaLog.Errorw("Kafka send message write failed", "error", err)
 		return err
 	}
 	return nil
@@ -99,13 +99,13 @@ func (writer Writer) PublishPduSessEvent(ctxt mi.CoreSubscriber, op mi.Subscribe
 		SubscriberData: mi.CoreSubscriberData{Subscriber: ctxt, Operation: op},
 	}
 	if msg, err := json.Marshal(smKafkaEvt); err != nil {
-		logger.KafkaLog.Errorf("publishing pdu sess event marshal error: %s", err.Error())
+		logger.KafkaLog.Errorw("Publishing pdu sess event marshal failed", "error", err)
 		return err
 	} else {
-		logger.KafkaLog.Debugf("publishing pdu sess event[%s]", string(msg))
+		logger.KafkaLog.Debugw("Publishing pdu sess event", "message", string(msg))
 		err := StatWriter.SendMessage(msg)
 		if err != nil {
-			logger.KafkaLog.Errorf("publishing pdu sess event error: %s", err.Error())
+			logger.KafkaLog.Errorw("Publishing pdu sess event failed", "error", err)
 		}
 	}
 	return nil
@@ -113,12 +113,12 @@ func (writer Writer) PublishPduSessEvent(ctxt mi.CoreSubscriber, op mi.Subscribe
 
 func (writer Writer) PublishNfStatusEvent(msgEvent mi.MetricEvent) error {
 	if msg, err := json.Marshal(msgEvent); err != nil {
-		logger.KafkaLog.Errorf("publishing nf status marshal error: %s", err.Error())
+		logger.KafkaLog.Errorw("Publishing nf status marshal failed", "error", err)
 		return err
 	} else {
-		logger.KafkaLog.Debugf("publishing nf status event: %s", string(msg))
+		logger.KafkaLog.Debugw("Publishing nf status event", "message", string(msg))
 		if err := StatWriter.SendMessage(msg); err != nil {
-			logger.KafkaLog.Errorf("publishing nf status event error: %s", err.Error())
+			logger.KafkaLog.Errorw("Publishing nf status event failed", "error", err)
 		}
 	}
 	return nil

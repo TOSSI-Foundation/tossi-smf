@@ -6,10 +6,11 @@
 package producer
 
 import (
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"reflect"
 
-	"github.com/Shiva-Marshall/Tossi-libs/util/flowdesc"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/flowdesc"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/pfcp/message"
@@ -27,14 +28,14 @@ func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.Nod
 		// select an upf as ULCL
 		err := bpMGR.FindULCL(smContext)
 		if err != nil {
-			logger.PduSessLog.Errorln(err)
+			logger.PduSessLog.Errorw("Add PDU session anchor and ULCL failed", "error", err)
 			return
 		}
 
 		// Allocate Path PDR and TEID
 		err = bpMGR.ActivatingPath.ActivateTunnelAndPDR(smContext, 255)
 		if err != nil {
-			logger.PduSessLog.Errorln(err)
+			logger.PduSessLog.Errorw("Add PDU session anchor and ULCL failed", "error", err)
 		}
 		// N1N2MessageTransfer Here
 
@@ -48,8 +49,8 @@ func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.Nod
 		if exist {
 			delete(pendingUPF, trggierUPFIP)
 		} else {
-			logger.CtxLog.Warnln("In AddPDUSessionAnchorAndULCL case EstablishingNewPSA")
-			logger.CtxLog.Warnln("UPF IP ", trggierUPFIP, " doesn't exist in pending UPF!")
+			logger.CtxLog.Warnw("In AddPDUSessionAnchorAndULCL case EstablishingNewPSA")
+			logger.CtxLog.Warnw("UPF IP doesn't exist in pending UPF", "trggier_upfip", tossilog.Text(trggierUPFIP))
 			return
 		}
 
@@ -67,8 +68,8 @@ func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.Nod
 		if exist {
 			delete(pendingUPF, trggierUPFIP)
 		} else {
-			logger.CtxLog.Warnln("In AddPDUSessionAnchorAndULCL case EstablishingULCL")
-			logger.CtxLog.Warnln("UPF IP ", trggierUPFIP, " doesn't exist in pending UPF!")
+			logger.CtxLog.Warnw("In AddPDUSessionAnchorAndULCL case EstablishingULCL")
+			logger.CtxLog.Warnw("UPF IP doesn't exist in pending UPF", "trggier_upfip", tossilog.Text(trggierUPFIP))
 			return
 		}
 
@@ -84,8 +85,8 @@ func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.Nod
 		if exist {
 			delete(pendingUPF, trggierUPFIP)
 		} else {
-			logger.CtxLog.Warnln("In AddPDUSessionAnchorAndULCL case EstablishingULCL")
-			logger.CtxLog.Warnln("UPF IP ", trggierUPFIP, " doesn't exist in pending UPF!")
+			logger.CtxLog.Warnw("In AddPDUSessionAnchorAndULCL case EstablishingULCL")
+			logger.CtxLog.Warnw("UPF IP doesn't exist in pending UPF", "trggier_upfip", tossilog.Text(trggierUPFIP))
 			return
 		}
 
@@ -99,15 +100,15 @@ func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.Nod
 		if exist {
 			delete(pendingUPF, trggierUPFIP)
 		} else {
-			logger.CtxLog.Warnln("In AddPDUSessionAnchorAndULCL case UpdatingRANAndIUPFUpLink")
-			logger.CtxLog.Warnf("UPF IP %s doesn't exist in pending UPF", trggierUPFIP)
+			logger.CtxLog.Warnw("In AddPDUSessionAnchorAndULCL case UpdatingRANAndIUPFUpLink")
+			logger.CtxLog.Warnw("UPF IP doesn't exist in pending UPF", "ip", trggierUPFIP)
 			return
 		}
 
 		if pendingUPF.IsEmpty() {
 			bpMGR.AddingPSAState = context.Finished
 			bpMGR.BPStatus = context.AddPSASuccess
-			logger.CtxLog.Infoln("[SMF] Add PSA success")
+			logger.CtxLog.Infow("Add PSA success")
 		}
 	}
 }
@@ -117,7 +118,7 @@ func EstablishPSA2(smContext *context.SMContext) {
 	bpMGR.PendingUPF = make(context.PendingUPF)
 	activatingPath := bpMGR.ActivatingPath
 	ulcl := bpMGR.ULCL
-	logger.PduSessLog.Infoln("in EstablishPSA2")
+	logger.PduSessLog.Infow("In EstablishPSA2")
 	nodeAfterULCL := false
 	for curDataPathNode := activatingPath.FirstDPNode; curDataPathNode != nil; curDataPathNode = curDataPathNode.Next() {
 		if nodeAfterULCL {
@@ -126,7 +127,7 @@ func EstablishPSA2(smContext *context.SMContext) {
 				Port: int(context.DefaultPfcpPort),
 			}
 
-			logger.PduSessLog.Debugln("send to upf addr:", addr.String())
+			logger.PduSessLog.Debugw("Send to upf addr", "addr", addr.String())
 
 			upLinkPDR := curDataPathNode.UpLinkTunnel.PDR["default"] // TODO: Iterate over all PDRs
 
@@ -148,7 +149,7 @@ func EstablishPSA2(smContext *context.SMContext) {
 			err := message.SendPfcpSessionEstablishmentRequest(
 				curDataPathNode.UPF.NodeID, smContext, pdrList, farList, barList, qerList, curDataPathNode.UPF.Port)
 			if err != nil {
-				logger.PduSessLog.Errorf("send pfcp session establishment request failed: %v for UPF[%v, %v]: ", err, curDataPathNode.UPF.NodeID, curDataPathNode.UPF.NodeID.ResolveNodeIdToIp())
+				logger.PduSessLog.Errorw("PFCP session establishment request not sent to the UPF", "error", err, "upf", tossilog.Text(curDataPathNode.UPF.NodeID), "upf_ip", tossilog.Text(curDataPathNode.UPF.NodeID.ResolveNodeIdToIp()))
 			}
 		} else {
 			if reflect.DeepEqual(curDataPathNode.UPF.NodeID, ulcl.NodeID) {
@@ -158,11 +159,11 @@ func EstablishPSA2(smContext *context.SMContext) {
 	}
 
 	bpMGR.AddingPSAState = context.EstablishingNewPSA
-	logger.PduSessLog.Debugln("end of EstablishPSA2")
+	logger.PduSessLog.Debugw("End of EstablishPSA2")
 }
 
 func EstablishULCL(smContext *context.SMContext) {
-	logger.PduSessLog.Infoln("in EstablishULCL")
+	logger.PduSessLog.Infow("In EstablishULCL")
 
 	bpMGR := smContext.BPManager
 	bpMGR.PendingUPF = make(context.PendingUPF)
@@ -180,28 +181,28 @@ func EstablishULCL(smContext *context.SMContext) {
 			FlowDespcription := flowdesc.NewIPFilterRule()
 			err := FlowDespcription.SetAction(flowdesc.Permit) // permit
 			if err != nil {
-				logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+				logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 			}
 			err = FlowDespcription.SetDirection(flowdesc.Out) // uplink
 			if err != nil {
-				logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+				logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 			}
 			err = FlowDespcription.SetDestinationIP(dest.DestinationIP)
 			if err != nil {
-				logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+				logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 			}
 			err = FlowDespcription.SetDestinationPorts(dest.DestinationPort)
 			if err != nil {
-				logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+				logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 			}
 			err = FlowDespcription.SetSourceIP(smContext.PDUAddress.Ip.To4().String())
 			if err != nil {
-				logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+				logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 			}
 
 			FlowDespcriptionStr, err := flowdesc.Encode(FlowDespcription)
 			if err != nil {
-				logger.PduSessLog.Errorf("error occurs when encoding flow despcription: %s", err)
+				logger.PduSessLog.Errorw("Error occurs when encoding flow despcription", "error", err)
 			}
 
 			UPLinkPDR.PDI.SDFFilter = &context.SDFFilter{
@@ -225,18 +226,18 @@ func EstablishULCL(smContext *context.SMContext) {
 			bpMGR.PendingUPF[curDPNodeIP] = true
 			err = message.SendPfcpSessionModificationRequest(ulcl.NodeID, smContext, pdrList, farList, barList, qerList, nil, nil, nil, ulcl.Port)
 			if err != nil {
-				logger.PduSessLog.Errorf("send pfcp session modification request failed: %v for UPF[%v, %v]: ", err, ulcl.NodeID, ulcl.NodeID.ResolveNodeIdToIp())
+				logger.PduSessLog.Errorw("PFCP session modification request not sent to the UPF", "error", err, "upf", tossilog.Text(ulcl.NodeID), "upf_ip", tossilog.Text(ulcl.NodeID.ResolveNodeIdToIp()))
 			}
 			break
 		}
 	}
 
 	bpMGR.AddingPSAState = context.EstablishingULCL
-	logger.PfcpLog.Info("[SMF] Establish ULCL msg has been send")
+	logger.PfcpLog.Infow("Establish ULCL msg has been send")
 }
 
 func UpdatePSA2DownLink(smContext *context.SMContext) {
-	logger.PduSessLog.Debugln("in UpdatePSA2DownLink")
+	logger.PduSessLog.Debugw("In UpdatePSA2DownLink")
 
 	bpMGR := smContext.BPManager
 	bpMGR.PendingUPF = make(context.PendingUPF)
@@ -266,9 +267,9 @@ func UpdatePSA2DownLink(smContext *context.SMContext) {
 				err := message.SendPfcpSessionModificationRequest(
 					curDataPathNode.UPF.NodeID, smContext, pdrList, farList, barList, qerList, nil, nil, nil, curDataPathNode.UPF.Port)
 				if err != nil {
-					logger.PduSessLog.Errorf("send pfcp session modification request failed: %v for UPF[%v, %v]: ", err, curDataPathNode.UPF.NodeID, curDataPathNode.UPF.NodeID.ResolveNodeIdToIp())
+					logger.PduSessLog.Errorw("PFCP session modification request not sent to the UPF", "error", err, "upf", tossilog.Text(curDataPathNode.UPF.NodeID), "upf_ip", tossilog.Text(curDataPathNode.UPF.NodeID.ResolveNodeIdToIp()))
 				}
-				logger.PfcpLog.Info("[SMF] Update PSA2 downlink msg has been send")
+				logger.PfcpLog.Infow("Update PSA2 downlink msg has been send")
 				break
 			}
 		}
@@ -278,7 +279,7 @@ func UpdatePSA2DownLink(smContext *context.SMContext) {
 }
 
 func EstablishRANTunnelInfo(smContext *context.SMContext) {
-	logger.PduSessLog.Debugln("in UpdatePSA2DownLink")
+	logger.PduSessLog.Debugw("In UpdatePSA2DownLink")
 
 	bpMGR := smContext.BPManager
 	activatingPath := bpMGR.ActivatingPath
@@ -339,28 +340,28 @@ func UpdateRANAndIUPFUpLink(smContext *context.SMContext) {
 				FlowDespcription := flowdesc.NewIPFilterRule()
 				err := FlowDespcription.SetAction(flowdesc.Permit) // permit
 				if err != nil {
-					logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+					logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 				}
 				err = FlowDespcription.SetDirection(flowdesc.Out) // uplink
 				if err != nil {
-					logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+					logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 				}
 				err = FlowDespcription.SetDestinationIP(dest.DestinationIP)
 				if err != nil {
-					logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+					logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 				}
 				err = FlowDespcription.SetDestinationPorts(dest.DestinationPort)
 				if err != nil {
-					logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+					logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 				}
 				err = FlowDespcription.SetSourceIP(smContext.PDUAddress.Ip.To4().String())
 				if err != nil {
-					logger.PduSessLog.Errorf("error occurs when setting flow despcription: %s", err)
+					logger.PduSessLog.Errorw("Error occurs when setting flow despcription", "error", err)
 				}
 
 				FlowDespcriptionStr, err := flowdesc.Encode(FlowDespcription)
 				if err != nil {
-					logger.PduSessLog.Errorf("error occurs when encoding flow despcription: %s", err)
+					logger.PduSessLog.Errorw("Error occurs when encoding flow despcription", "error", err)
 				}
 
 				UPLinkPDR.PDI.SDFFilter = &context.SDFFilter{
@@ -383,7 +384,7 @@ func UpdateRANAndIUPFUpLink(smContext *context.SMContext) {
 			bpMGR.PendingUPF[curDPNodeIP] = true
 			err := message.SendPfcpSessionModificationRequest(curDPNode.UPF.NodeID, smContext, pdrList, farList, barList, qerList, nil, nil, nil, curDPNode.UPF.Port)
 			if err != nil {
-				logger.PduSessLog.Errorf("send pfcp session modification request failed: %v for UPF[%v, %v]: ", err, curDPNode.UPF.NodeID, curDPNode.UPF.NodeID.ResolveNodeIdToIp())
+				logger.PduSessLog.Errorw("PFCP session modification request not sent to the UPF", "error", err, "upf", tossilog.Text(curDPNode.UPF.NodeID), "upf_ip", tossilog.Text(curDPNode.UPF.NodeID.ResolveNodeIdToIp()))
 			}
 		}
 	}
@@ -391,7 +392,7 @@ func UpdateRANAndIUPFUpLink(smContext *context.SMContext) {
 	if bpMGR.PendingUPF.IsEmpty() {
 		bpMGR.AddingPSAState = context.Finished
 		bpMGR.BPStatus = context.AddPSASuccess
-		logger.CtxLog.Infoln("[SMF] Add PSA success")
+		logger.CtxLog.Infow("Add PSA success")
 	} else {
 		bpMGR.AddingPSAState = context.UpdatingRANAndIUPFUpLink
 	}

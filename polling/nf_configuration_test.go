@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
 )
 
 func marshalJSONForCompare(t *testing.T, value any) string {

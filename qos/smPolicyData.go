@@ -4,7 +4,7 @@
 
 package qos
 
-import "github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+import "github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 
 // Define SMF Session-Rule/PccRule/Rule-Qos-Data
 type PolicyUpdate struct {

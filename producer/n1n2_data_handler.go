@@ -7,14 +7,15 @@ package producer
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"io"
 	"maps"
 	"net/http"
 	"os"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/omec-project/smf/consumer"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/smferrors"
@@ -112,7 +113,7 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 	smContext := txn.Ctxt.(*context.SMContext)
 
 	if body.HasBinaryDataN1SmMessage() {
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, Binary Data N1 SmMessage isn't nil")
+		smContext.SubPduSessLog.Debugw("PDU session update: Binary Data N1 SmMessage isn't nil")
 		file := body.GetBinaryDataN1SmMessage()
 		if file == nil {
 			err := fmt.Errorf("binary N1 SM message payload is nil")
@@ -137,7 +138,7 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 		}
 		fileContents, err := io.ReadAll(file)
 		if err != nil {
-			smContext.SubPduSessLog.Errorf("read file error: %+v", err)
+			smContext.SubPduSessLog.Errorw("Read file failed", "error", err)
 			errBody := models.NewUpdateSmContext400Response()
 			errBody.SetJsonData(models.SmContextUpdateError{Error: smferrors.N1SmError})
 			txn.Rsp = &httpwrapper.Response{
@@ -147,9 +148,9 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 			return err
 		}
 		err = m.GsmMessageDecode(&fileContents)
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, Update SM Context Request N1SmMessage:", m)
+		smContext.SubPduSessLog.Debugw("PDU session update: Update SM Context Request N1SmMessage", "m", tossilog.Lazy(m))
 		if err != nil {
-			smContext.SubPduSessLog.Error(err)
+			smContext.SubPduSessLog.Errorw("Update N1 msg failed", "error", err)
 			errBody := models.NewUpdateSmContext400Response()
 			errBody.SetJsonData(models.SmContextUpdateError{Error: smferrors.N1SmError})
 			txn.Rsp = &httpwrapper.Response{
@@ -159,30 +160,47 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 			return err
 		}
 		switch m.GsmHeader.GetMessageType() {
+		// The UE's answer to a network-initiated modification, such as the dedicated QoS flow of
+		// a voice call. A refusal names the 5GSM cause, which says what in the QoS rules or flow
+		// descriptions the UE could not accept.
+		case nas.MsgTypePDUSessionModificationComplete:
+			smContext.SubPduSessLog.Infow("PDU session update: UE accepted the PDU Session Modification Command")
+		case nas.MsgTypePDUSessionModificationCommandReject:
+			if reject := m.PDUSessionModificationCommandReject; reject != nil {
+				smContext.SubPduSessLog.Warnw("PDU session update: UE rejected the PDU Session Modification Command, 5GSM cause", "cause_value", reject.GetCauseValue())
+			}
+		case nas.MsgTypeStatus5GSM:
+			if status := m.Status5GSM; status != nil {
+				smContext.SubPduSessLog.Warnw("PDU session update: UE sent 5GSM Status, 5GSM cause", "cause_value", status.GetCauseValue())
+			}
+		case nas.MsgTypePDUSessionModificationRequest:
+			if request := m.PDUSessionModificationRequest; request != nil {
+				answerUERequestedModification(smContext, request, response)
+			}
 		case nas.MsgTypePDUSessionReleaseRequest:
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N1 Msg PDU Session Release Request received")
+			smContext.SubPduSessLog.Infow("PDU session update: N1 Msg PDU Session Release Request received")
 			pduSessIDRelReq := int32(m.PDUSessionReleaseRequest.GetPDUSessionID())
-			smContext.SubPduSessLog.Debugln("PDU Session ID in Rel Req:", pduSessIDRelReq)
+			smContext.SubPduSessLog.Debugw("PDU Session ID in Rel Req", "pdu_sess_id_rel_req", tossilog.Lazy(pduSessIDRelReq))
 			// Record the procedure transaction identity before the PDU session id is compared: the
 			// mismatch branch answers with a release reject built from the SM context but never
 			// reaches HandlePDUSessionReleaseRequest, which is otherwise the only place it is
 			// stored, so the reject would carry an identity the UE cannot match to its request.
 			smContext.Pti = m.PDUSessionReleaseRequest.GetPTI()
 			pduSessIDSmCxt := smContext.PDUSessionID
-			smContext.SubPduSessLog.Debugln("PDU Session ID in SM Context:", pduSessIDSmCxt)
+			smContext.SubPduSessLog.Debugw("PDU Session ID in SM Context", "pdu_sess_id_sm_cxt", tossilog.Lazy(pduSessIDSmCxt))
 			if smContext.SMContextState != context.SmStateActive {
 				// Wait till the state becomes SmStateActive again
 				// TODO: implement sleep wait in concurrent architecture
-				smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, SM Context State[%v] should be SmStateActive", smContext.SMContextState.String())
+				smContext.SubPduSessLog.Infow("PDU session update: SM Context State should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 			}
 			if pduSessIDRelReq == pduSessIDSmCxt {
 				smContext.HandlePDUSessionReleaseRequest(m.PDUSessionReleaseRequest)
 				if buf, err := context.BuildGSMPDUSessionReleaseCommand(smContext); err != nil {
-					smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build GSM PDUSessionReleaseCommand failed: %+v", err)
+					smContext.SubPduSessLog.Errorw("PDU session update: build GSM PDUSessionReleaseCommand failed", "error", err)
 				} else {
 					tmpFile, err := util.CreatePayloadTempFile(buf)
 					if err != nil {
-						smContext.SubPduSessLog.Errorln(err)
+						smContext.SubPduSessLog.Errorw("Update N1 msg failed", "error", err)
 					} else {
 						response.SetBinaryDataN1SmMessage(tmpFile)
 						jsonData := response.GetJsonData()
@@ -192,11 +210,11 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 				}
 
 				if buf, err := context.BuildPDUSessionResourceReleaseCommandTransfer(smContext); err != nil {
-					smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build PDUSessionResourceReleaseCommandTransfer failed: %+v", err)
+					smContext.SubPduSessLog.Errorw("PDU session update: build PDUSessionResourceReleaseCommandTransfer failed", "error", err)
 				} else {
 					tmpFile, err := util.CreatePayloadTempFile(buf)
 					if err != nil {
-						smContext.SubPduSessLog.Errorln(err)
+						smContext.SubPduSessLog.Errorw("Update N1 msg failed", "error", err)
 					} else {
 						response.SetBinaryDataN2SmInformation(tmpFile)
 						jsonData := response.GetJsonData()
@@ -208,22 +226,22 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 
 				if smContext.Tunnel != nil {
 					smContext.ChangeState(context.SmStatePfcpModify)
-					smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+					smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 					// Send release to UPF
 					// releaseTunnel(smContext)
 					pfcpAction.sendPfcpDelete = true
 				} else {
 					smContext.ChangeState(context.SmStateModify)
-					smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+					smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 				}
 			} else {
-				smContext.SubPduSessLog.Errorf("Invalid PDU Session ID")
+				smContext.SubPduSessLog.Errorw("Invalid PDU Session ID")
 				if buf, err := context.BuildGSMPDUSessionReleaseRejectWithCause(smContext, pduSessIDRelReq, "InvalidPDUSessionIdentity"); err != nil {
-					smContext.SubPduSessLog.Errorf("PDUSessionSMContextRelease, build GSM PDUSessionReleaseReject failed: %+v", err)
+					smContext.SubPduSessLog.Errorw("PDU session release: build GSM PDUSessionReleaseReject failed", "error", err)
 				} else {
 					tmpFile, err := util.CreatePayloadTempFile(buf)
 					if err != nil {
-						smContext.SubPduSessLog.Errorln(err)
+						smContext.SubPduSessLog.Errorw("Update N1 msg failed", "error", err)
 					} else {
 						response.SetBinaryDataN1SmMessage(tmpFile)
 						jsonData := response.GetJsonData()
@@ -232,17 +250,17 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 					}
 				}
 				smContext.ChangeState(context.SmStateModify)
-				smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+				smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 			}
 		case nas.MsgTypePDUSessionReleaseComplete:
-			smContext.SubPduSessLog.Infoln("PDUSessionSMContextUpdate, N1 Msg PDU Session Release Complete received")
+			smContext.SubPduSessLog.Infow("PDU session update: N1 Msg PDU Session Release Complete received")
 			if smContext.SMContextState != context.SmStateInActivePending {
 				// Wait till the state becomes SmStateActive again
 				// TODO: implement sleep wait in concurrent architecture
-				smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, SMContext State[%v] should be SmStateInActivePending State", smContext.SMContextState.String())
+				smContext.SubPduSessLog.Infow("PDU session update: SMContext State should be SmStateInActivePending State", "sm_context_state", smContext.SMContextState.String())
 			}
 			// Send Release Notify to AMF
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, send Update SmContext Response")
+			smContext.SubPduSessLog.Infow("PDU session update: send Update SmContext Response")
 			jsonData := response.GetJsonData()
 			jsonData.SetUpCnxState(models.UPCNXSTATE_DEACTIVATED)
 			response.SetJsonData(jsonData)
@@ -254,10 +272,10 @@ func HandleUpdateN1Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 			// HandlePDUSessionSMContextUpdate already holds smContext.SMLock and it is not
 			// reentrant.
 			context.RemoveSMContextLocked(smContext)
-			smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, sent SMContext Status Notification successfully")
+			smContext.SubPduSessLog.Debugw("PDU session update: sent SMContext Status Notification successfully")
 		}
 	} else {
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, Binary Data N1 SmMessage is nil")
+		smContext.SubPduSessLog.Debugw("PDU session update: Binary Data N1 SmMessage is nil")
 	}
 
 	return nil
@@ -270,14 +288,14 @@ func HandleUpCnxState(txn *transaction.Transaction, response *models.UpdateSmCon
 
 	switch smContextUpdateData.GetUpCnxState() {
 	case models.UPCNXSTATE_ACTIVATING:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, UP cnx state %v received", smContextUpdateData.GetUpCnxState())
+		smContext.SubPduSessLog.Infow("PDU session update: UP cnx state received", "up_cnx_state", tossilog.Text(smContextUpdateData.GetUpCnxState()))
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, SMContext State[%v] should be SmStateActive State", smContext.SMContextState.String())
+			smContext.SubPduSessLog.Infow("PDU session update: SMContext State should be SmStateActive State", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		jd := response.GetJsonData()
 		jd.SetN2SmInfo(models.RefToBinaryData{ContentId: "PDUSessionResourceSetupRequestTransfer"})
 		jd.SetUpCnxState(models.UPCNXSTATE_ACTIVATING)
@@ -286,27 +304,27 @@ func HandleUpCnxState(txn *transaction.Transaction, response *models.UpdateSmCon
 
 		n2Buf, err := context.BuildPDUSessionResourceSetupRequestTransfer(smContext)
 		if err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build PDUSession Resource Setup Request Transfer Error(%s)", err.Error())
+			smContext.SubPduSessLog.Errorw("PDU session update: build PDUSession Resource Setup Request Transfer Error", "error", err)
 			return err
 		}
 		smContext.UpCnxState = models.UPCNXSTATE_ACTIVATING
 
 		tmpFile, err := util.CreatePayloadTempFile(n2Buf)
 		if err != nil {
-			smContext.SubPduSessLog.Errorln(err)
+			smContext.SubPduSessLog.Errorw("Up cnx state failed", "error", err)
 			return err
 		}
 		response.SetBinaryDataN2SmInformation(tmpFile)
 	case models.UPCNXSTATE_DEACTIVATED:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, UP cnx state %v received", smContextUpdateData.GetUpCnxState())
+		smContext.SubPduSessLog.Infow("PDU session update: UP cnx state received", "up_cnx_state", tossilog.Text(smContextUpdateData.GetUpCnxState()))
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes Active again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, SMContext State[%v] should be Active State", smContext.SMContextState.String())
+			smContext.SubPduSessLog.Infow("PDU session update: SMContext State should be Active State", "sm_context_state", smContext.SMContextState.String())
 		}
 		if smContext.Tunnel != nil {
 			smContext.ChangeState(context.SmStateModify)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 			jd := response.GetJsonData()
 			jd.SetUpCnxState(models.UPCNXSTATE_DEACTIVATED)
 			response.SetJsonData(jd)
@@ -321,7 +339,7 @@ func HandleUpCnxState(txn *transaction.Transaction, response *models.UpdateSmCon
 				ANUPF := dataPath.FirstDPNode
 				for _, DLPDR := range ANUPF.DownLinkTunnel.PDR {
 					if DLPDR == nil {
-						smContext.SubPduSessLog.Errorf("AN Release Error")
+						smContext.SubPduSessLog.Errorw("AN Release Error")
 					} else {
 						DLPDR.FAR.State = context.RULE_UPDATE
 						DLPDR.FAR.ApplyAction.Forw = false
@@ -341,7 +359,7 @@ func HandleUpCnxState(txn *transaction.Transaction, response *models.UpdateSmCon
 
 			pfcpAction.sendPfcpModify = true
 			smContext.ChangeState(context.SmStatePfcpModify)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		}
 	}
 	return nil
@@ -354,32 +372,31 @@ func HandleUpdateHoState(txn *transaction.Transaction, response *models.UpdateSm
 
 	switch smContextUpdateData.GetHoState() {
 	case models.HOSTATE_PREPARING:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, Ho state %v received", smContextUpdateData.GetHoState())
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, in HoState_PREPARING")
+		smContext.SubPduSessLog.Infow("PDU session update: Ho state received", "ho_state", tossilog.Text(smContextUpdateData.GetHoState()))
+		smContext.SubPduSessLog.Debugw("PDU session update: in HoState_PREPARING")
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be SmStateActive",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		smContext.HoState = models.HOSTATE_PREPARING
 		fileBytes, err := readBinaryN2SmInformation(body.GetBinaryDataN2SmInformation())
 		if err != nil {
-			smContext.SubCtxLog.Errorf("failed to read file: %v", err)
+			smContext.SubCtxLog.Errorw("Failed to read file", "error", err)
 			return err
 		}
 		if err := context.HandleHandoverRequiredTransfer(fileBytes, smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, handle HandoverRequiredTransfer failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session update: handle HandoverRequiredTransfer failed", "error", err)
 		}
 
 		if n2Buf, err := context.BuildPDUSessionResourceSetupRequestTransfer(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build PDUSession Resource Setup Request Transfer Error(%s)", err.Error())
+			smContext.SubPduSessLog.Errorw("PDU session update: build PDUSession Resource Setup Request Transfer Error", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(n2Buf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("Update ho state failed", "error", err)
 				return err
 			}
 
@@ -391,27 +408,26 @@ func HandleUpdateHoState(txn *transaction.Transaction, response *models.UpdateSm
 		jd.SetHoState(models.HOSTATE_PREPARING)
 		response.SetJsonData(jd)
 	case models.HOSTATE_PREPARED:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, Ho state %v received", smContextUpdateData.GetHoState())
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, in HoState_PREPARED")
+		smContext.SubPduSessLog.Infow("PDU session update: Ho state received", "ho_state", tossilog.Text(smContextUpdateData.GetHoState()))
+		smContext.SubPduSessLog.Debugw("PDU session update: in HoState_PREPARED")
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state [%v] should be SmStateActive",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		smContext.HoState = models.HOSTATE_PREPARED
 		jd := response.GetJsonData()
 		jd.SetHoState(models.HOSTATE_PREPARED)
 		response.SetJsonData(jd)
 		fileBytes, err := readBinaryN2SmInformation(body.GetBinaryDataN2SmInformation())
 		if err != nil {
-			smContext.SubCtxLog.Errorf("failed to read file: %v", err)
+			smContext.SubCtxLog.Errorw("Failed to read file", "error", err)
 			return err
 		}
 		if err := context.HandleHandoverRequestAcknowledgeTransfer(fileBytes, smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, handle HandoverRequestAcknowledgeTransfer failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session update: handle HandoverRequestAcknowledgeTransfer failed", "error", err)
 		}
 
 		// Trigger PFCP session modification so the UPF DL path is switched to the
@@ -426,15 +442,15 @@ func HandleUpdateHoState(txn *transaction.Transaction, response *models.UpdateSm
 			maps.Copy(smContext.PendingUPF, pendingUPF)
 			pfcpAction.sendPfcpModify = true
 			smContext.ChangeState(context.SmStatePfcpModify)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		}
 
 		if n2Buf, err := context.BuildHandoverCommandTransfer(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build PDUSession Resource Setup Request Transfer Error(%s)", err.Error())
+			smContext.SubPduSessLog.Errorw("PDU session update: build PDUSession Resource Setup Request Transfer Error", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(n2Buf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorf("failed to create temp file: %v", err)
+				smContext.SubPduSessLog.Errorw("Failed to create temp file", "error", err)
 			} else {
 				response.SetBinaryDataN2SmInformation(tmpFile)
 				jd := response.GetJsonData()
@@ -444,16 +460,15 @@ func HandleUpdateHoState(txn *transaction.Transaction, response *models.UpdateSm
 			}
 		}
 	case models.HOSTATE_COMPLETED:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, Ho state %v received", smContextUpdateData.GetHoState())
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, in HoState_COMPLETED")
+		smContext.SubPduSessLog.Infow("PDU session update: Ho state received", "ho_state", tossilog.Text(smContextUpdateData.GetHoState()))
+		smContext.SubPduSessLog.Debugw("PDU session update: in HoState_COMPLETED")
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be SmStateActive",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		smContext.HoState = models.HOSTATE_COMPLETED
 		jd := response.GetJsonData()
 		jd.SetHoState(models.HOSTATE_COMPLETED)
@@ -469,13 +484,12 @@ func HandleUpdateCause(txn *transaction.Transaction, response *models.UpdateSmCo
 
 	switch smContextUpdateData.GetCause() {
 	case models.CAUSE_REL_DUE_TO_DUPLICATE_SESSION_ID:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, update cause %v received", smContextUpdateData.GetCause())
+		smContext.SubPduSessLog.Infow("PDU session update: update cause received", "cause", tossilog.Text(smContextUpdateData.GetCause()))
 		//* release PDU Session Here
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be SmStateActive",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 		}
 
 		jd := response.GetJsonData()
@@ -486,20 +500,20 @@ func HandleUpdateCause(txn *transaction.Transaction, response *models.UpdateSmCo
 
 		buf, err := context.BuildPDUSessionResourceReleaseCommandTransfer(smContext)
 		if err != nil {
-			smContext.SubPduSessLog.Errorf("build PDU Session Resource Release Command Transfer failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("Build PDU Session Resource Release Command Transfer failed", "error", err)
 			return err
 		}
 		tmpFile, err := util.CreatePayloadTempFile(buf)
 		if err != nil {
-			smContext.SubPduSessLog.Error(err)
+			smContext.SubPduSessLog.Errorw("Update cause failed", "error", err)
 			return err
 		}
 		response.SetBinaryDataN2SmInformation(tmpFile)
 
-		smContext.SubCtxLog.Infof("PDUSessionSMContextUpdate, Cause_REL_DUE_TO_DUPLICATE_SESSION_ID")
+		smContext.SubCtxLog.Infow("PDU session update: Cause_REL_DUE_TO_DUPLICATE_SESSION_ID")
 
 		smContext.ChangeState(context.SmStatePfcpModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 
 		// releaseTunnel(smContext)
 		pfcpAction.sendPfcpDelete = true
@@ -516,16 +530,14 @@ func HandleUpdateN2Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 
 	switch smContextUpdateData.GetN2SmInfoType() {
 	case models.N2SMINFOTYPE_PDU_RES_SETUP_RSP:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 SM info type %v received",
-			smContextUpdateData.GetN2SmInfoType())
+		smContext.SubPduSessLog.Infow("PDU session update: N2 SM info type received", "n2_sm_info_type", tossilog.Text(smContextUpdateData.GetN2SmInfoType()))
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes Active again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be Active",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be Active", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		pdrList := []*context.PDR{}
 		farList := []*context.FAR{}
 
@@ -554,13 +566,13 @@ func HandleUpdateN2Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 		}
 		fileBytes, err := readBinaryN2SmInformation(body.GetBinaryDataN2SmInformation())
 		if err != nil {
-			smContext.SubCtxLog.Errorf("failed to read file: %v", err)
+			smContext.SubCtxLog.Errorw("Failed to read file", "error", err)
 			return err
 		}
 		if len(fileBytes) > 0 {
 			if err := context.
 				HandlePDUSessionResourceSetupResponseTransfer(fileBytes, smContext); err != nil {
-				smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, handle PDUSessionResourceSetupResponseTransfer failed: %+v", err)
+				smContext.SubPduSessLog.Errorw("PDU session update: handle PDUSessionResourceSetupResponseTransfer failed", "error", err)
 			}
 		}
 
@@ -569,35 +581,32 @@ func HandleUpdateN2Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 
 		pfcpAction.sendPfcpModify = true
 		smContext.ChangeState(context.SmStatePfcpModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 	case models.N2SMINFOTYPE_PDU_RES_SETUP_FAIL:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 SM info type %v received",
-			smContextUpdateData.GetN2SmInfoType())
+		smContext.SubPduSessLog.Infow("PDU session update: N2 SM info type received", "n2_sm_info_type", tossilog.Text(smContextUpdateData.GetN2SmInfoType()))
 		fileBytes, err := readBinaryN2SmInformation(body.GetBinaryDataN2SmInformation())
 		if err != nil {
-			smContext.SubCtxLog.Errorf("failed to read file: %v", err)
+			smContext.SubCtxLog.Errorw("Failed to read file", "error", err)
 			return err
 		}
 		if len(fileBytes) > 0 {
 			if err := context.
 				HandlePDUSessionResourceSetupResponseTransfer(fileBytes, smContext); err != nil {
-				smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, handle PDUSessionResourceSetupResponseTransfer failed: %+v", err)
+				smContext.SubPduSessLog.Errorw("PDU session update: handle PDUSessionResourceSetupResponseTransfer failed", "error", err)
 			}
 		}
 	case models.N2SMINFOTYPE_PDU_RES_REL_RSP:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 SM info type %v received",
-			smContextUpdateData.GetN2SmInfoType())
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 PDUSession Release Complete ")
+		smContext.SubPduSessLog.Infow("PDU session update: N2 SM info type received", "n2_sm_info_type", tossilog.Text(smContextUpdateData.GetN2SmInfoType()))
+		smContext.SubPduSessLog.Infow("PDU session update: N2 PDUSession Release Complete")
 		if smContext.PDUSessionRelease_DUE_TO_DUP_PDU_ID {
 			if smContext.SMContextState != context.SmStateInActivePending {
 				// Wait till the state becomes Active again
 				// TODO: implement sleep wait in concurrent architecture
-				smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be ActivePending",
-					smContext.SMContextState.String())
+				smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be ActivePending", "sm_context_state", smContext.SMContextState.String())
 			}
 			smContext.ChangeState(context.SmStateInit)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, send Update SmContext Response")
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
+			smContext.SubPduSessLog.Infow("PDU session update: send Update SmContext Response")
 			jd := response.GetJsonData()
 			jd.SetUpCnxState(models.UPCNXSTATE_DEACTIVATED)
 			response.SetJsonData(jd)
@@ -609,58 +618,55 @@ func HandleUpdateN2Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 			problemDetails, err := consumer.SendSMContextStatusNotification(smContext.SmStatusNotifyUri)
 			if problemDetails != nil || err != nil {
 				if problemDetails != nil {
-					smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, send SMContext Status Notification Problem[%+v]", problemDetails)
+					smContext.SubPduSessLog.Warnw("PDU session update: send SMContext Status Notification Problem", "problem_details", tossilog.Text(problemDetails))
 				}
 
 				if err != nil {
-					smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, send SMContext Status Notification Error[%v]", err)
+					smContext.SubPduSessLog.Warnw("PDU session update: send SMContext Status Notification failed", "error", err)
 				}
 			} else {
-				smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, send SMContext Status Notification successfully")
+				smContext.SubPduSessLog.Debugw("PDU session update: send SMContext Status Notification successfully")
 			}
 		} else { // normal case
 			if smContext.SMContextState != context.SmStateInActivePending {
 				// Wait till the state becomes Active again
 				// TODO: implement sleep wait in concurrent architecture
-				smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be ActivePending",
-					smContext.SMContextState.String())
+				smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be ActivePending", "sm_context_state", smContext.SMContextState.String())
 			}
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, send Update SmContext Response")
+			smContext.SubPduSessLog.Infow("PDU session update: send Update SmContext Response")
 			smContext.ChangeState(context.SmStateInActivePending)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		}
 	case models.N2SMINFOTYPE_PATH_SWITCH_REQ:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 SM info type %v received",
-			smContextUpdateData.GetN2SmInfoType())
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextUpdate, handle Path Switch Request")
+		smContext.SubPduSessLog.Infow("PDU session update: N2 SM info type received", "n2_sm_info_type", tossilog.Text(smContextUpdateData.GetN2SmInfoType()))
+		smContext.SubPduSessLog.Debugw("PDU session update: handle Path Switch Request")
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes Active again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be Active",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be Active", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 
 		fileBytes, err := readBinaryN2SmInformation(body.GetBinaryDataN2SmInformation())
 		if err != nil {
-			smContext.SubCtxLog.Errorf("failed to read file: %v", err)
+			smContext.SubCtxLog.Errorw("Failed to read file", "error", err)
 			return err
 		}
 		if len(fileBytes) == 0 {
 			return fmt.Errorf("missing PATH_SWITCH_REQ N2 binary payload")
 		}
 		if err := context.HandlePathSwitchRequestTransfer(fileBytes, smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, handle PathSwitchRequestTransfer: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session update: handle PathSwitchRequestTransfer", "path_switch_request_transfer", err)
 			return err
 		}
 
 		if n2Buf, err := context.BuildPathSwitchRequestAcknowledgeTransfer(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build Path Switch Transfer Error(%+v)", err)
+			smContext.SubPduSessLog.Errorw("PDU session update: build Path Switch Transfer Error", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(n2Buf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("Update N2 msg failed", "error", err)
 				return err
 			}
 			response.SetBinaryDataN2SmInformation(tmpFile)
@@ -692,37 +698,33 @@ func HandleUpdateN2Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 
 		pfcpAction.sendPfcpModify = true
 		smContext.ChangeState(context.SmStatePfcpModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 	case models.N2SMINFOTYPE_PATH_SWITCH_SETUP_FAIL:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 SM info type %v received",
-			smContextUpdateData.GetN2SmInfoType())
+		smContext.SubPduSessLog.Infow("PDU session update: N2 SM info type received", "n2_sm_info_type", tossilog.Text(smContextUpdateData.GetN2SmInfoType()))
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be SmStateActive",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		fileBytes, err := readBinaryN2SmInformation(body.GetBinaryDataN2SmInformation())
 		if err != nil {
-			smContext.SubCtxLog.Errorf("failed to read file: %v", err)
+			smContext.SubCtxLog.Errorw("Failed to read file", "error", err)
 			return err
 		}
 		if err := context.HandlePathSwitchRequestSetupFailedTransfer(fileBytes, smContext); err != nil {
-			smContext.SubPduSessLog.Error()
+			smContext.SubPduSessLog.Errorw("Path switch request setup failed transfer could not be handled", "error", err)
 		}
 	case models.N2SMINFOTYPE_HANDOVER_REQUIRED:
-		smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, N2 SM info type %v received",
-			smContextUpdateData.GetN2SmInfoType())
+		smContext.SubPduSessLog.Infow("PDU session update: N2 SM info type received", "n2_sm_info_type", tossilog.Text(smContextUpdateData.GetN2SmInfoType()))
 		if smContext.SMContextState != context.SmStateActive {
 			// Wait till the state becomes SmStateActive again
 			// TODO: implement sleep wait in concurrent architecture
-			smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext state[%v] should be SmStateActive",
-				smContext.SMContextState.String())
+			smContext.SubPduSessLog.Warnw("PDU session update: SMContext state should be SmStateActive", "sm_context_state", smContext.SMContextState.String())
 		}
 		smContext.ChangeState(context.SmStateModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		jd := response.GetJsonData()
 		jd.SetN2SmInfo(models.RefToBinaryData{ContentId: "Handover"})
 		response.SetJsonData(jd)

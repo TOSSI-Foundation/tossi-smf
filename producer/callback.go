@@ -7,14 +7,15 @@ package producer
 import (
 	"context"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net/http"
 	"strings"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasType"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/utils"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasType"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/omec-project/smf/consumer"
 	smfContext "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
@@ -33,17 +34,15 @@ func HandleSMPolicyUpdateNotify(eventData interface{}) error {
 	request := txn.Req.(models.SmPolicyNotification)
 	smContext := txn.Ctxt.(*smfContext.SMContext)
 
-	logger.PduSessLog.Infoln("In HandleSMPolicyUpdateNotify")
+	logger.PduSessLog.Infow("In HandleSMPolicyUpdateNotify")
 
 	smContext.SMLock.Lock()
 
 	if smContext.SMContextState != smfContext.SmStateActive {
-		logger.PduSessLog.Warnf("SMContext[%s-%02d] should be SmStateActive, but actual %s",
-			smContext.Supi, smContext.PDUSessionID, smContext.SMContextState.String())
+		logger.PduSessLog.Warnw("SM context should be active, but is not", "supi", smContext.Supi, "pdu_session_id", smContext.PDUSessionID, "sm_context_state", smContext.SMContextState.String())
 	}
 
-	logger.PduSessLog.Infof("Building SM Policy Update for UE [%s], PDU Session ID [%d]",
-		smContext.Supi, smContext.PDUSessionID)
+	logger.PduSessLog.Infow("Building SM Policy Update, PDU Session ID", "ue", smContext.Supi, "pdu_session_id", smContext.PDUSessionID)
 
 	policyUpdates := qos.BuildSmPolicyUpdate(&smContext.SmPolicyData, request.SmPolicyDecision)
 
@@ -60,10 +59,9 @@ func HandleSMPolicyUpdateNotify(eventData interface{}) error {
 	if err := SendPfcpSessionModifyReq(smContext, pfcpParam); err != nil {
 		smContext.SMLock.Lock()
 
-		smContext.SubCtxLog.Errorf("PFCP session modify error: %v", err)
+		smContext.SubCtxLog.Errorw("PFCP session modify failed", "error", err)
 
-		logger.PduSessLog.Infof("SMContext[%s-%02d] state after PFCP error: %s",
-			smContext.Supi, smContext.PDUSessionID, smContext.SMContextState.String())
+		logger.PduSessLog.Infow("SM context state after the PFCP error", "supi", smContext.Supi, "pdu_session_id", smContext.PDUSessionID, "sm_context_state", smContext.SMContextState.String())
 
 		smContext.SMLock.Unlock()
 
@@ -73,11 +71,10 @@ func HandleSMPolicyUpdateNotify(eventData interface{}) error {
 		return err
 	}
 
-	logger.PduSessLog.Infof("PFCP modify successful for UE [%s], PDU Session ID [%d]",
-		smContext.Supi, smContext.PDUSessionID)
+	logger.PduSessLog.Infow("PFCP modify successful, PDU Session ID", "ue", smContext.Supi, "pdu_session_id", smContext.PDUSessionID)
 
 	if err := BuildAndSendQosN1N2TransferMsg(smContext); err != nil {
-		logger.PduSessLog.Errorf("Failed to build/send N1/N2 QoS transfer message: %v", err)
+		logger.PduSessLog.Errorw("Failed to build/send N1/N2 QoS transfer message", "error", err)
 		txn.Err = err
 		return err
 	}
@@ -85,8 +82,7 @@ func HandleSMPolicyUpdateNotify(eventData interface{}) error {
 	smContext.SMLock.Lock()
 
 	smContext.ChangeState(smfContext.SmStateActive)
-	smContext.SubCtxLog.Info("PFCP Modify success and N1N2 Msg sent, new state:",
-		smContext.SMContextState.String())
+	smContext.SubCtxLog.Infow("PFCP Modify success and N1N2 Msg sent, new state", "sm_context_state", smContext.SMContextState.String())
 
 	smContext.SMLock.Unlock()
 
@@ -128,12 +124,12 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 	if len(smContext.SmPolicyUpdates) > 0 && smContext.SmPolicyUpdates[0].SmPolicyDecision.HasPccRules() {
 		validRuleID := ""
 		for ruleId, rule := range smContext.SmPolicyUpdates[0].SmPolicyDecision.GetPccRules() {
-			logger.PduSessLog.Infof("[BuildPfcpParam] Checking PCC RuleId=%s, Rule=%+v", ruleId, rule)
+			logger.PduSessLog.Infow("[BuildPfcpParam] Checking PCC RuleId", "rule_id", ruleId, "rule", tossilog.Text(rule))
 			if ruleId != "" && rule.GetPccRuleId() != "" {
 				validRuleID = ruleId
 				break
 			}
-			logger.PduSessLog.Warnf("[BuildPfcpParam] Skipping invalid PCC rule: key=%q, PccRuleId=%q", ruleId, rule.GetPccRuleId())
+			logger.PduSessLog.Warnw("[BuildPfcpParam] Skipping invalid PCC rule: key", "rule_id", ruleId, "pcc_rule", rule.GetPccRuleId())
 		}
 		if validRuleID != "" {
 			ruleid = validRuleID
@@ -141,32 +137,32 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 			shouldSendReleaseOnly = true
 		}
 	}
-	logger.PduSessLog.Infof("[BuildPfcpParam] Using PCC RuleId=%s, releaseOnly=%v", ruleid, shouldSendReleaseOnly)
+	logger.PduSessLog.Infow("[BuildPfcpParam] Using PCC RuleId", "rule_id", ruleid, "release_only", tossilog.Text(shouldSendReleaseOnly))
 
 	// Iterate over all active data paths in the SM context
 	for dpIndex, dataPath := range smContext.Tunnel.DataPathPool {
-		logger.PduSessLog.Infof("[BuildPfcpParam] Processing DataPath[%d], Activated=%v", dpIndex, dataPath.Activated)
+		logger.PduSessLog.Infow("Building the PFCP rules of a data path", "path_index", dpIndex, "active", dataPath.Activated)
 		if !dataPath.Activated {
-			logger.PduSessLog.Infof("Skipping inactive DataPath: %+v", dataPath)
+			logger.PduSessLog.Infow("Inactive data path skipped", "path", dataPath)
 			continue
 		}
 
 		ANUPF := dataPath.FirstDPNode
 		var dedQERs []*smfContext.QER
 		var err error
-		logger.PduSessLog.Infof("Processing DataPath with UPF Node: %s", ANUPF.GetNodeIP())
+		logger.PduSessLog.Infow("Data path through the UPF", "upf", ANUPF.GetNodeIP())
 
 		// Only create/activate QERs and tunnels if not release-only
 		if !shouldSendReleaseOnly {
 			dedQERs, err = ANUPF.CreateDedicatedQosQer(smContext)
 			if err != nil {
-				logger.PduSessLog.Warnf("[BuildPfcpParam] CreateSessRuleQer failed: %v", err)
+				logger.PduSessLog.Warnw("[BuildPfcpParam] CreateSessRuleQer failed", "error", err)
 			} else {
-				logger.PduSessLog.Infof("[BuildPfcpParam] Created %d dedicated QER(s)", len(dedQERs))
+				logger.PduSessLog.Infow("[BuildPfcpParam] Created dedicated QER(s)", "ded_qers_count", len(dedQERs))
 			}
 
 			if err := dataPath.ActivateUlDlTunnel(smContext); err != nil {
-				logger.PduSessLog.Errorf("activate UL/DL tunnel error %v", err.Error())
+				logger.PduSessLog.Errorw("Activate UL/DL tunnel failed", "error", err)
 			}
 		}
 
@@ -174,11 +170,11 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 		// Handle Downlink PDRs
 		// ----------------------
 		if dlPDR, ok := ANUPF.DownLinkTunnel.PDR[ruleid]; ok {
-			logger.PduSessLog.Infof("[BuildPfcpParam] Checking DL PDR: Name=%s, ID=%d", ruleid, dlPDR.PDRID)
+			logger.PduSessLog.Infow("[BuildPfcpParam] Checking DL PDR: Name, ID", "ruleid", ruleid, "pdr_id", dlPDR.PDRID)
 
 			// Release-only scenario: mark PDR, FAR, QER for removal
 			if shouldSendReleaseOnly {
-				logger.PduSessLog.Infof("[BuildPfcpParam] Marking DL PDR[%s] for removal", ruleid)
+				logger.PduSessLog.Infow("[BuildPfcpParam] Marking DL PDR for removal", "pdr", ruleid)
 				pfcpParam.removePDR = append(pfcpParam.removePDR, dlPDR)
 				if dlPDR.FAR != nil {
 					pfcpParam.removeFAR = append(pfcpParam.removeFAR, dlPDR.FAR)
@@ -189,7 +185,7 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 
 				// Mark UL PDR, FAR, QER for removal
 				if ulPDR, ok := ANUPF.UpLinkTunnel.PDR[ruleid]; ok {
-					logger.PduSessLog.Infof("[BuildPfcpParam] Marking UL PDR[%s] for removal", ruleid)
+					logger.PduSessLog.Infow("[BuildPfcpParam] Marking UL PDR for removal", "pdr", ruleid)
 					pfcpParam.removePDR = append(pfcpParam.removePDR, ulPDR)
 					if ulPDR.FAR != nil {
 						pfcpParam.removeFAR = append(pfcpParam.removeFAR, ulPDR.FAR)
@@ -215,7 +211,7 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 
 			// Configure FAR for downlink traffic
 			if dlPDR.FAR == nil {
-				logger.PduSessLog.Errorf("dlPDR.FAR is nil")
+				logger.PduSessLog.Errorw("DlPDR.FAR is nil")
 			}
 			dlFAR := dlPDR.FAR
 			if dlFAR != nil {
@@ -229,12 +225,12 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 			if dlFAR != nil {
 				pfcpParam.farList = append(pfcpParam.farList, dlFAR)
 			} else {
-				logger.PduSessLog.Errorf("dlPDR.FAR is nil")
+				logger.PduSessLog.Errorw("DlPDR.FAR is nil")
 			}
 			if len(dedQERs) > 0 {
 				pfcpParam.qerList = append(pfcpParam.qerList, dedQERs...)
 			} else {
-				logger.PduSessLog.Errorf("dedicated QER is nil")
+				logger.PduSessLog.Errorw("Dedicated QER is nil")
 			}
 
 			smContext.PendingUPF[ANUPF.GetNodeIP()] = true
@@ -274,7 +270,7 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 
 			// Configure FAR for UL traffic
 			if ulPDR.FAR == nil {
-				logger.PduSessLog.Errorf("ulPDR.FAR is nil")
+				logger.PduSessLog.Errorw("UlPDR.FAR is nil")
 			}
 			ulFAR := ulPDR.FAR
 			if ulFAR != nil {
@@ -292,11 +288,11 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 			if ulFAR != nil {
 				pfcpParam.farList = append(pfcpParam.farList, ulFAR)
 			} else {
-				logger.PduSessLog.Errorf("ulFAR is nil")
+				logger.PduSessLog.Errorw("UlFAR is nil")
 			}
 
 			smContext.PendingUPF[ANUPF.GetNodeIP()] = true
-			logger.CtxLog.Infof("activate UpLink PDR[%v]:[%v]", ruleid, ulPDR)
+			logger.CtxLog.Infow("Activate UpLink PDR", "pdr", tossilog.Text(ruleid), "ul_pdr", tossilog.Text(ulPDR))
 		}
 	}
 
@@ -331,7 +327,7 @@ func BuildAndSendQosN1N2TransferMsg(smContext *smfContext.SMContext) error {
 
 	n1MessageClass, err := models.NewN1MessageClassFromValue("SM")
 	if err != nil {
-		smContext.SubPduSessLog.Errorf("failed to create N1 message class: %v", err)
+		smContext.SubPduSessLog.Errorw("Failed to create N1 message class", "error", err)
 		return err
 	}
 	n1MessageContent := models.NewRefToBinaryData("GSM_NAS")
@@ -349,12 +345,12 @@ func BuildAndSendQosN1N2TransferMsg(smContext *smfContext.SMContext) error {
 	// Build N1 (NAS) PDU Session Modification Command
 	// -------------------------------
 	if smNasBuf, err1 := smfContext.BuildGSMPDUSessionModificationCommand(smContext); err1 != nil {
-		logger.PduSessLog.Errorf("build GSM BuildGSMPDUSessionModificationCommand failed: %s", err1.Error())
+		logger.PduSessLog.Errorw("Build GSM BuildGSMPDUSessionModificationCommand failed", "error", err1)
 		return err1
 	} else {
 		tmpFile, err2 := util.CreatePayloadTempFile(smNasBuf)
 		if err2 != nil {
-			smContext.SubPduSessLog.Errorf("failed to create temp file: %s", err2.Error())
+			smContext.SubPduSessLog.Errorw("Failed to create temp file", "error", err2)
 			return err2
 		} else {
 			n1n2Request.SetBinaryDataN1Message(tmpFile)
@@ -369,12 +365,12 @@ func BuildAndSendQosN1N2TransferMsg(smContext *smfContext.SMContext) error {
 	// -------------------------------
 	n2Pdu, err := smfContext.BuildPDUSessionResourceModifyRequestTransfer(smContext)
 	if err != nil {
-		smContext.SubPduSessLog.Errorf("build PDUSessionResourceModifyRequestTransfer failed: %s", err.Error())
+		smContext.SubPduSessLog.Errorw("Build PDUSessionResourceModifyRequestTransfer failed", "error", err)
 		return err
 	} else {
 		tmpFile, err1 := util.CreatePayloadTempFile(n2Pdu)
 		if err1 != nil {
-			smContext.SubPduSessLog.Errorf("error creating temp file (%s)", err1.Error())
+			smContext.SubPduSessLog.Errorw("Error creating temp file", "error", err1)
 			return err1
 		} else {
 			n1n2Request.SetBinaryDataN2Information(tmpFile)
@@ -384,30 +380,30 @@ func BuildAndSendQosN1N2TransferMsg(smContext *smfContext.SMContext) error {
 		}
 	}
 
-	smContext.SubPduSessLog.Infoln("QoS N1N2 transfer initiated")
+	smContext.SubPduSessLog.Infow("QoS N1N2 transfer initiated")
 	// Hold SMLock across the transfer so AMF re-discovery's mutation of
 	// AMFProfile/ServingNfId/CommunicationClient doesn't race with other SMContext users.
 	smContext.SMLock.Lock()
 	rspData, err := consumer.SendN1N2TransferWithRediscovery(context.Background(), smContext, n1n2Request)
 	smContext.SMLock.Unlock()
 	if err != nil {
-		smContext.SubPfcpLog.Warnf("send N1N2Transfer failed: %v", err.Error())
+		smContext.SubPfcpLog.Warnw("N1N2 transfer to the AMF failed", "error", err.Error())
 		return err
 	}
 	// -------------------------------
 	// Check response cause
 	// -------------------------------
 	if rspData.GetCause() == models.N1N2MESSAGETRANSFERCAUSE_N1_MSG_NOT_TRANSFERRED {
-		smContext.SubPfcpLog.Errorf("N1N2MessageTransfer failure: %v", rspData.GetCause())
+		smContext.SubPfcpLog.Errorw("N1N2MessageTransfer failure", "cause", tossilog.Text(rspData.GetCause()))
 		return fmt.Errorf("N1N2MessageTransfer failure: %v", rspData.GetCause())
 	}
 
-	smContext.SubPduSessLog.Infoln("QoS N1N2 Transfer completed")
+	smContext.SubPduSessLog.Infow("QoS N1N2 Transfer completed")
 	return nil
 }
 
 func HandleNfSubscriptionStatusNotify(request *httpwrapper.Request) *httpwrapper.Response {
-	logger.PduSessLog.Debugln("[SMF] Handle NF Status Notify")
+	logger.PduSessLog.Debugw("Handle NF Status Notify")
 
 	notificationData := request.Body.(models.NotificationData)
 
@@ -423,7 +419,7 @@ func HandleNfSubscriptionStatusNotify(request *httpwrapper.Request) *httpwrapper
 // According to event type retrieved in the notification data, it performs some actions.
 // For example, if event type is deregistered, it deletes cached NF profile and performs an NF discovery.
 func NfSubscriptionStatusNotifyProcedure(notificationData models.NotificationData) *models.ProblemDetails {
-	logger.ProducerLog.Debugf("NfSubscriptionStatusNotify: %+v", notificationData)
+	logger.ProducerLog.Debugw("NfSubscriptionStatusNotify", "nf_subscription_status_notify", tossilog.Lazy(notificationData))
 
 	if notificationData.GetEvent() == "" || notificationData.GetNfInstanceUri() == "" {
 		problemDetails := utils.ProblemDetailsMandatoryIeMissing("Missing IE [Event]/[NfInstanceUri] in NotificationData")
@@ -432,27 +428,27 @@ func NfSubscriptionStatusNotifyProcedure(notificationData models.NotificationDat
 	nfInstanceUri := notificationData.GetNfInstanceUri()
 	nfInstanceId := nfInstanceUri[strings.LastIndex(nfInstanceUri, "/")+1:]
 
-	logger.ProducerLog.Infof("Received Subscription Status Notification from NRF: %v", notificationData.GetEvent())
+	logger.ProducerLog.Infow("NF status notification from the NRF", "event", notificationData.GetEvent())
 	// If nrf caching is enabled, go ahead and delete the entry from the cache.
 	// This will force the PCF to do nf discovery and get the updated nf profile from the NRF.
 	if notificationData.GetEvent() == models.NOTIFICATIONEVENTTYPE_NF_DEREGISTERED {
 		if smfContext.SMF_Self().EnableNrfCaching {
 			ok := NRFCacheRemoveNfProfileFromNrfCache(nfInstanceId)
-			logger.ProducerLog.Debugf("nfinstance %v deleted from cache: %v", nfInstanceId, ok)
+			logger.ProducerLog.Debugw("Nfinstance deleted from cache", "nf_instance", tossilog.Lazy(nfInstanceId), "ok", tossilog.Lazy(ok))
 		}
 		if subscriptionId, ok := smfContext.SMF_Self().NfStatusSubscriptions.Load(nfInstanceId); ok {
-			logger.ConsumerLog.Debugf("SubscriptionId of nfInstance %v is %v", nfInstanceId, subscriptionId.(string))
+			logger.ConsumerLog.Debugw("SubscriptionId is", "nf_instance", tossilog.Lazy(nfInstanceId), "string", tossilog.Lazy(subscriptionId.(string)))
 			problemDetails, err := SendRemoveSubscription(subscriptionId.(string))
 			if problemDetails != nil {
-				logger.ConsumerLog.Errorf("Remove NF Subscription Failed Problem[%+v]", problemDetails)
+				logger.ConsumerLog.Errorw("Remove NF Subscription Failed Problem", "problem_details", tossilog.Text(problemDetails))
 			} else if err != nil {
-				logger.ConsumerLog.Errorf("Remove NF Subscription Error[%+v]", err)
+				logger.ConsumerLog.Errorw("Remove NF Subscription failed", "error", err)
 			} else {
-				logger.ConsumerLog.Infoln("Remove NF Subscription successful")
+				logger.ConsumerLog.Infow("Remove NF Subscription successful")
 				smfContext.SMF_Self().NfStatusSubscriptions.Delete(nfInstanceId)
 			}
 		} else {
-			logger.ProducerLog.Infof("nfinstance %v not found in map", nfInstanceId)
+			logger.ProducerLog.Infow("NF instance not known here", "nf_instance", nfInstanceId)
 		}
 	}
 

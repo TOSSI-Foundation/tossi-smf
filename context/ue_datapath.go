@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
 )
@@ -42,7 +42,7 @@ func NewUEPreConfigPaths(supi string, paths []factory.Path) (*UEPreConfigPaths, 
 		return nil, fmt.Errorf("no paths provided for SUPI: %s", supi)
 	}
 
-	logger.PduSessLog.Infof("Initializing UEPreConfigPaths for SUPI: %s", supi)
+	logger.PduSessLog.Infow("Initializing UEPreConfigPaths", "supi", supi)
 
 	// create a new path ID generator
 	pathIDGenerator := idgenerator.NewGenerator(1, math.MaxInt32)
@@ -79,7 +79,7 @@ func NewUEPreConfigPaths(supi string, paths []factory.Path) (*UEPreConfigPaths, 
 			parentNode = newUeNode
 		}
 
-		logger.CtxLog.Debugf("added preconfig data path (pathID=%d) for SUPI %s: %s", pathID, supi, dataPath.String())
+		logger.CtxLog.Debugw("Added preconfig data path (pathID)", "path_id", pathID, "supi", supi, "data_path", dataPath.String())
 		dataPathPool[pathID] = dataPath
 	}
 

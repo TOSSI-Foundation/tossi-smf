@@ -20,7 +20,7 @@ updates:
     groups:
       tossi-libs:
         patterns:
-          - "github.com/Shiva-Marshall/Tossi-libs"
+          - "github.com/TOSSI-Foundation/Tossi-libs"
   - package-ecosystem: github-actions
     directory: /
     schedule:

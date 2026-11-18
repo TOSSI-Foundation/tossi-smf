@@ -9,14 +9,15 @@ package context
 import (
 	"encoding/hex"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"strings"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasType"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasType"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/qos"
 	errors "github.com/omec-project/smf/smferrors"
@@ -139,7 +140,7 @@ func BuildGSMPDUSessionEstablishmentAccept(smContext *SMContext) ([]byte, error)
 		if smContext.ProtocolConfigurationOptions.DNSIPv4Request {
 			err := protocolConfigurationOptions.AddDNSServerIPv4Address(smContext.DNNInfo.DNS.IPv4Addr)
 			if err != nil {
-				smContext.SubGsmLog.Warnln("error while adding DNS IPv4 Addr:", err)
+				smContext.SubGsmLog.Warnw("Error while adding DNS IPv4 Addr", "error", err)
 			}
 		}
 
@@ -147,7 +148,7 @@ func BuildGSMPDUSessionEstablishmentAccept(smContext *SMContext) ([]byte, error)
 		if smContext.ProtocolConfigurationOptions.DNSIPv6Request {
 			err := protocolConfigurationOptions.AddDNSServerIPv6Address(smContext.DNNInfo.DNS.IPv6Addr)
 			if err != nil {
-				smContext.SubGsmLog.Warnln("error while adding DNS IPv6 Addr:", err)
+				smContext.SubGsmLog.Warnw("Error while adding DNS IPv6 Addr", "error", err)
 			}
 		}
 
@@ -155,29 +156,29 @@ func BuildGSMPDUSessionEstablishmentAccept(smContext *SMContext) ([]byte, error)
 		if smContext.ProtocolConfigurationOptions.IPv4LinkMTURequest {
 			err := protocolConfigurationOptions.AddIPv4LinkMTU(smContext.DNNInfo.MTU)
 			if err != nil {
-				smContext.SubGsmLog.Warnln("error while adding MTU:", err)
+				smContext.SubGsmLog.Warnw("Error while adding MTU", "error", err)
 			}
 		}
 
 		// IPv4 P-CSCF
 		if smContext.ProtocolConfigurationOptions.PCSCFIPv4Request {
 			pcsfIpStr := factory.SmfConfig.Configuration.PCSCFInfo.IPv4Addr
-			smContext.SubGsmLog.Infof("PCSCF Info from configuration: %v", pcsfIpStr)
-			smContext.SubGsmLog.Infof("PCSCF Info: %v", SMF_Self().PCSCFInfo)
+			smContext.SubGsmLog.Infow("PCSCF Info from configuration", "pcsf_ip_str", tossilog.Text(pcsfIpStr))
+			smContext.SubGsmLog.Infow("PCSCF Info", "pcscf_info", tossilog.Text(SMF_Self().PCSCFInfo))
 			pcscfInfo := SMF_Self().PCSCFInfo
 			if pcscfInfo.IPv4Addr != "" {
 				pcsfIpStr = pcscfInfo.IPv4Addr
 			} else {
-				smContext.SubGsmLog.Warn("PCSCFInfo.IPv4Addr is empty in global SMF context, using config fallback")
+				smContext.SubGsmLog.Warnw("PCSCFInfo.IPv4Addr is empty in global SMF context, using config fallback")
 			}
-			smContext.SubGsmLog.Infof("PCSCF Ip: %v", pcsfIpStr)
+			smContext.SubGsmLog.Infow("PCSCF Ip", "pcsf_ip_str", tossilog.Text(pcsfIpStr))
 			pcscfIP := net.ParseIP(pcsfIpStr).To4()
 			if pcscfIP == nil {
-				smContext.SubGsmLog.Warnln("Invalid P-CSCF IPv4 address")
+				smContext.SubGsmLog.Warnw("Invalid P-CSCF IPv4 address")
 			} else {
 				err := protocolConfigurationOptions.AddPCSCFIPv4Address(pcscfIP)
 				if err != nil {
-					smContext.SubGsmLog.Warnln("Error while adding P-CSCF IPv4 Addr: ", err)
+					smContext.SubGsmLog.Warnw("Error while adding P-CSCF IPv4 Addr", "error", err)
 				}
 			}
 		}
@@ -209,7 +210,9 @@ func BuildGSMPDUSessionEstablishmentReject(smContext *SMContext, cause uint8) ([
 	return m.PlainNasEncode()
 }
 
-/*func BuildGSMPDUSessionModificationReject(smContext *SMContext, cause uint8) ([]byte, error) {
+// BuildGSMPDUSessionModificationReject answers a UE-requested PDU session modification the network
+// does not accept. The PTI is the one the UE chose for its request.
+func BuildGSMPDUSessionModificationReject(smContext *SMContext, pti uint8, cause uint8) ([]byte, error) {
 	m := nas.NewMessage()
 	m.GsmMessage = nas.NewGsmMessage()
 	m.GsmHeader.SetMessageType(nas.MsgTypePDUSessionModificationReject)
@@ -220,10 +223,41 @@ func BuildGSMPDUSessionEstablishmentReject(smContext *SMContext, cause uint8) ([
 	pDUSessionModificationReject.SetMessageType(nas.MsgTypePDUSessionModificationReject)
 	pDUSessionModificationReject.SetExtendedProtocolDiscriminator(nasMessage.Epd5GSSessionManagementMessage)
 	pDUSessionModificationReject.SetPDUSessionID(uint8(smContext.PDUSessionID))
+	pDUSessionModificationReject.SetPTI(pti)
 	pDUSessionModificationReject.SetCauseValue(cause)
 
 	return m.PlainNasEncode()
-}*/
+}
+
+// BuildGSMPDUSessionModificationCommandDeletingQosRules accepts a UE-requested modification that
+// asks for QoS rules to be deleted: the command carries the UE's PTI and deletes those rules.
+func BuildGSMPDUSessionModificationCommandDeletingQosRules(smContext *SMContext, pti uint8, ruleIDs []uint8) ([]byte, error) {
+	m := nas.NewMessage()
+	m.GsmMessage = nas.NewGsmMessage()
+	m.GsmHeader.SetMessageType(nas.MsgTypePDUSessionModificationCommand)
+	m.GsmHeader.SetExtendedProtocolDiscriminator(nasMessage.Epd5GSSessionManagementMessage)
+	m.PDUSessionModificationCommand = nasMessage.NewPDUSessionModificationCommand(0x0)
+	command := m.PDUSessionModificationCommand
+
+	command.SetExtendedProtocolDiscriminator(nasMessage.Epd5GSSessionManagementMessage)
+	command.SetPDUSessionID(uint8(smContext.PDUSessionID))
+	command.SetPTI(pti)
+	command.SetMessageType(nas.MsgTypePDUSessionModificationCommand)
+
+	rules := qos.QoSRules{}
+	for _, id := range ruleIDs {
+		rules = append(rules, qos.QosRule{Identifier: id, OperationCode: qos.OperationCodeDeleteExistingQoSRule})
+	}
+	rulesBytes, err := rules.MarshalBinary()
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal QoS rules: %w", err)
+	}
+	command.AuthorizedQosRules = nasType.NewAuthorizedQosRules(nasMessage.PDUSessionModificationCommandAuthorizedQosRulesType)
+	command.AuthorizedQosRules.SetLen(uint16(len(rulesBytes)))
+	command.SetQosRule(rulesBytes)
+
+	return m.PlainNasEncode()
+}
 
 func BuildGSMPDUSessionReleaseCommand(smContext *SMContext) ([]byte, error) {
 	m := nas.NewMessage()
@@ -275,7 +309,7 @@ func BuildGSMPDUSessionModificationCommand(smContext *SMContext) ([]byte, error)
 		pDUSessionModificationCommand.SessionAMBR = &modAmbr
 		pDUSessionModificationCommand.SessionAMBR.SetLen(uint8(len(pDUSessionModificationCommand.SessionAMBR.Octet)))
 
-		smContext.SubGsmLog.Infof("Session-AMBR set for PDU Session Modification Command")
+		smContext.SubGsmLog.Infow("Session-AMBR set for PDU Session Modification Command")
 	}
 
 	// ===============================
@@ -298,23 +332,21 @@ func BuildGSMPDUSessionModificationCommand(smContext *SMContext) ([]byte, error)
 		qoSRules := qos.BuildQosRulesPDUMod(smContext.SmPolicyUpdates[0])
 
 		for _, r := range qoSRules {
-			smContext.SubGsmLog.Debugf("Built QoS Rule ID: %d, QFI: %d, PF Count: %d",
-				r.Identifier, r.QFI, len(r.PacketFilterList))
+			smContext.SubGsmLog.Debugw("Built QoS Rule ID, PF Count", "identifier", r.Identifier, "qfi", r.QFI, "packet_filter_list_count", len(r.PacketFilterList))
 			for _, pf := range r.PacketFilterList {
-				smContext.SubGsmLog.Debugf("PF ID: %d, Dir: %d, Content: %v",
-					pf.Identifier, pf.Direction, pf.Content)
+				smContext.SubGsmLog.Debugw("PF ID, Dir", "identifier", pf.Identifier, "direction", pf.Direction, "content", tossilog.Lazy(pf.Content))
 			}
 		}
 
 		// Marshal QoS rules to binary
 		qosRulesBytes, err := qoSRules.MarshalBinary()
 		if err != nil {
-			smContext.SubGsmLog.Errorf("Failed to marshal QoS rules: %v", err)
+			smContext.SubGsmLog.Errorw("Failed to marshal QoS rules", "error", err)
 			return nil, fmt.Errorf("failed to marshal QoS rules: %w", err)
 		}
 
-		smContext.SubGsmLog.Debugf("QoS Rules raw (hex): %x", qosRulesBytes)
-		smContext.SubGsmLog.Debugf("QoS Rules length: %d", len(qosRulesBytes))
+		smContext.SubGsmLog.Debugw("QoS Rules raw (hex)", "qos_rules_bytes", fmt.Sprintf("%x", qosRulesBytes))
+		smContext.SubGsmLog.Debugw("QoS Rules length", "qos_rules_bytes_count", len(qosRulesBytes))
 
 		// If there are QoS rules, create the Authorized QoS Rules IE
 		if len(qosRulesBytes) > 0 {
@@ -324,21 +356,21 @@ func BuildGSMPDUSessionModificationCommand(smContext *SMContext) ([]byte, error)
 			pDUSessionModificationCommand.AuthorizedQosRules.SetLen(uint16(len(qosRulesBytes)))
 			pDUSessionModificationCommand.SetQosRule(qosRulesBytes)
 
-			smContext.SubGsmLog.Debugf("AuthorizedQoS IE len: %d", pDUSessionModificationCommand.AuthorizedQosRules.GetLen())
-			smContext.SubGsmLog.Debugf("AuthorizedQoS IE hex: %x", pDUSessionModificationCommand.GetQosRule())
+			smContext.SubGsmLog.Debugw("AuthorizedQoS IE len", "len", pDUSessionModificationCommand.AuthorizedQosRules.GetLen())
+			smContext.SubGsmLog.Debugw("AuthorizedQoS IE hex", "qos_rule", fmt.Sprintf("%x", pDUSessionModificationCommand.GetQosRule()))
 		}
 	}
 
-	smContext.SubGsmLog.Infof("PDU Session Modification Command built successfully for Session ID: %d", smContext.PDUSessionID)
+	smContext.SubGsmLog.Infow("PDU Session Modification Command built successfully for Session ID", "pdu_session_id", smContext.PDUSessionID)
 
 	// Encode NAS message to bytes
 	encoded, err := m.PlainNasEncode()
 	if err != nil {
-		smContext.SubGsmLog.Errorf("Encoding failed: %v", err)
+		smContext.SubGsmLog.Errorw("Encoding failed", "error", err)
 		return nil, err
 	}
 
-	smContext.SubGsmLog.Infof("Successfully encoded message, length: %d, hex: %x", len(encoded), encoded)
+	smContext.SubGsmLog.Infow("Successfully encoded message, length, hex", "encoded_count", len(encoded), "encoded", fmt.Sprintf("%x", encoded))
 	return encoded, nil
 }
 

@@ -5,10 +5,11 @@
 package context
 
 import (
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 
-	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
-	"github.com/Shiva-Marshall/Tossi-libs/util/mongoapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
 	"github.com/bytedance/sonic"
 	"github.com/omec-project/smf/logger"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -111,7 +112,7 @@ func RecoverTunnel(tunnelInfo *TunnelInfo) (tunnel *GTPTunnel) {
 }
 
 func RecoverFirstDPNode(nodeIDInDB NodeIDInDB) (dataPathNode *DataPathNode) {
-	logger.CtxLog.Infoln("in RecoverFirstDPNode")
+	logger.CtxLog.Infow("In RecoverFirstDPNode")
 	nodeInDB := GetNodeInDBFromDB(nodeIDInDB)
 	dataPathNode = &DataPathNode{
 		IsBranchingPoint: nodeInDB.IsBranchingPoint,
@@ -125,13 +126,13 @@ func RecoverFirstDPNode(nodeIDInDB NodeIDInDB) (dataPathNode *DataPathNode) {
 	if nodeInDB.DLTunnelInfo != nilVal {
 		dataPathNode.DownLinkTunnel = RecoverTunnel(nodeInDB.DLTunnelInfo)
 	}
-	logger.CtxLog.Infoln("RecoverFirstDPNode - dataPathNode", dataPathNode)
+	logger.CtxLog.Infow("RecoverFirstDPNode - dataPathNode", "data_path_node", tossilog.Text(dataPathNode))
 	if nodeInDB.ULTunnelInfo != nilVal {
-		logger.CtxLog.Infoln("nodeInDB.ULTunnelInfo != nilVal")
+		logger.CtxLog.Infow("NodeInDB.ULTunnelInfo != nilVal")
 		dataPathNode.UpLinkTunnel.DestEndPoint = dataPathNode
 	}
 	if nodeInDB.DLTunnelInfo != nilVal {
-		logger.CtxLog.Infoln("nodeInDB.DLTunnelInfo != nilVal")
+		logger.CtxLog.Infow("NodeInDB.DLTunnelInfo != nilVal")
 		dataPathNode.DownLinkTunnel.DestEndPoint = dataPathNode
 	}
 	return dataPathNode
@@ -140,11 +141,11 @@ func RecoverFirstDPNode(nodeIDInDB NodeIDInDB) (dataPathNode *DataPathNode) {
 func ToBsonMNodeInDB(data *DataPathNodeInDB) (ret bson.M) {
 	tmp, err := sonic.Marshal(data)
 	if err != nil {
-		logger.DataRepoLog.Errorf("ToBsonMNodeInDB marshal error: %v", err)
+		logger.DataRepoLog.Errorw("ToBsonMNodeInDB marshal failed", "error", err)
 		return
 	}
 	if err = sonic.Unmarshal(tmp, &ret); err != nil {
-		logger.DataRepoLog.Errorf("ToBsonMNodeInDB unmarshal error: %v", err)
+		logger.DataRepoLog.Errorw("ToBsonMNodeInDB unmarshal failed", "error", err)
 	}
 	return
 }
@@ -152,11 +153,11 @@ func ToBsonMNodeInDB(data *DataPathNodeInDB) (ret bson.M) {
 func StoreNodeInDB(nodeInDB *DataPathNodeInDB) {
 	itemBsonA := ToBsonMNodeInDB(nodeInDB)
 	filter := bson.M{"nodeIDInDB": nodeInDB.DataPathNodeUPFNodeID}
-	logger.DataRepoLog.Infof("filter: %+v", filter)
+	logger.DataRepoLog.Infow("Filter", "filter", tossilog.Text(filter))
 
 	_, postErr := mongoapi.CommonDBClient.RestfulAPIPost(NodeInDBCol, filter, itemBsonA)
 	if postErr != nil {
-		logger.DataRepoLog.Warnln(postErr)
+		logger.DataRepoLog.Warnw("Store node in DB failed", "error", postErr)
 	}
 }
 
@@ -166,16 +167,16 @@ func GetNodeInDBFromDB(nodeIDInDB NodeIDInDB) (dataPathNodeInDB *DataPathNodeInD
 
 	result, getOneErr := mongoapi.CommonDBClient.RestfulAPIGetOne(NodeInDBCol, filter)
 	if getOneErr != nil {
-		logger.DataRepoLog.Warnln(getOneErr)
+		logger.DataRepoLog.Warnw("Get node in DB from DB failed", "error", getOneErr)
 	}
 
 	dataPathNodeInDB = new(DataPathNodeInDB)
-	logger.CtxLog.Infoln("GetNodeInDBFromDB, smf state json:", result)
-	logger.CtxLog.Infoln("GetNodeInDBFromDB, smf dataPathNodeInDB:", dataPathNodeInDB)
+	logger.CtxLog.Infow("GetNodeInDBFromDB, smf state json", "result", tossilog.Text(result))
+	logger.CtxLog.Infow("GetNodeInDBFromDB, smf dataPathNodeInDB", "data_path_node_in_db", tossilog.Text(dataPathNodeInDB))
 
 	err := sonic.Unmarshal(mapToByte(result), dataPathNodeInDB)
 	if err != nil {
-		logger.DataRepoLog.Errorf("GetNodeInDBFromDB unmarshal error: %v", err)
+		logger.DataRepoLog.Errorw("GetNodeInDBFromDB unmarshal failed", "error", err)
 		return nil
 	}
 	return dataPathNodeInDB

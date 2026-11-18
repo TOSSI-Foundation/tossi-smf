@@ -59,7 +59,7 @@ func Dispatch(msg *udp.Message) {
 	case message.MsgTypeSessionReportResponse:
 		handler.HandlePfcpSessionReportResponse(msg)
 	default:
-		logger.PfcpLog.Errorf("Unknown PFCP message type: %d", msgType)
+		logger.PfcpLog.Errorw("Unknown PFCP message type", "msg_type", msgType)
 		return
 	}
 

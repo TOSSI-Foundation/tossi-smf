@@ -91,7 +91,7 @@ func Run(Dispatch func(*Message)) {
 	}
 	conn, err := net.ListenUDP("udp", addr)
 	if err != nil {
-		logger.PfcpLog.Errorf("Failed to listen on %s: %v", addr.String(), err)
+		logger.PfcpLog.Errorw("Failed to listen", "addr", addr.String(), "error", err)
 		return
 	}
 	server := &PfcpServer{
@@ -100,7 +100,7 @@ func Run(Dispatch func(*Message)) {
 		Done: make(chan struct{}),
 	}
 	SetServer(server)
-	logger.PfcpLog.Infof("Listen on %s", addr.String())
+	logger.PfcpLog.Infow("PFCP server listening", "addr", addr.String())
 
 	go func() {
 		// Bound to this call's own server/conn rather than re-fetching the (mutable) global on every
@@ -112,13 +112,13 @@ func Run(Dispatch func(*Message)) {
 			remoteAddr, pfcpMessage, eventData, err := readPfcpMessage(server)
 			if err != nil {
 				if errors.Is(err, net.ErrClosed) {
-					logger.PfcpLog.Infof("PFCP connection closed, stopping read loop")
+					logger.PfcpLog.Infow("PFCP connection closed: read loop stopped")
 					return
 				}
 				if err.Error() == "Receive resend PFCP request" {
-					logger.PfcpLog.Infoln(err)
+					logger.PfcpLog.Infow("Run", "error", err)
 				} else {
-					logger.PfcpLog.Warnf("Read PFCP error: %v", err)
+					logger.PfcpLog.Warnw("Reading a PFCP message failed", "error", err)
 				}
 				continue
 			}
@@ -141,7 +141,7 @@ func WaitForServer() error {
 		if server != nil && server.Conn != nil {
 			return nil
 		}
-		logger.PfcpLog.Infof("Waiting for PFCP server to start...")
+		logger.PfcpLog.Infow("Waiting for the PFCP server to start")
 		time.Sleep(1 * time.Second)
 	}
 }
@@ -164,7 +164,7 @@ func SendPfcp(msg message.Message, addr *net.UDPAddr, eventData interface{}) err
 	tx := NewTransaction(msg, buf, server.Conn, addr, eventData)
 	err = PutTransaction(tx)
 	if err != nil {
-		logger.PfcpLog.Errorf("Failed to send PFCP message: %v", err)
+		logger.PfcpLog.Errorw("Failed to send PFCP message", "error", err)
 		metrics.IncrementN4MsgStats(context.SMF_Self().NfInstanceID, msg.MessageTypeName(), "Out", "Failure", err.Error())
 		return err
 	}
@@ -189,7 +189,7 @@ func readPfcpMessage(server *PfcpServer) (*net.UDPAddr, message.Message, interfa
 
 	msg, err := message.Parse(buf[:n])
 	if err != nil {
-		logger.PfcpLog.Errorf("error parsing PFCP message: %v", err)
+		logger.PfcpLog.Errorw("Error parsing PFCP message", "error", err)
 		return addr, nil, nil, err
 	}
 
@@ -278,7 +278,7 @@ func startTxLifeCycle(tx *Transaction) {
 
 	err := removeTransaction(tx)
 	if err != nil {
-		logger.PfcpLog.Warnln(err)
+		logger.PfcpLog.Warnw("Start tx life cycle failed", "error", err)
 	}
 
 	if sendErr != nil && tx.EventData != nil {
@@ -286,7 +286,7 @@ func startTxLifeCycle(tx *Transaction) {
 			if errHandler := eventData.ErrHandler; errHandler != nil {
 				msg, err := message.Parse(tx.SendMsg)
 				if err != nil {
-					logger.PfcpLog.Warnf("Parse message error: %v", err)
+					logger.PfcpLog.Warnw("A PFCP message could not be parsed", "error", err)
 					return
 				}
 				errHandler(msg, sendErr)
@@ -307,11 +307,11 @@ func removeTransaction(tx *Transaction) error {
 		tx = txTmp
 		switch tx.TxType {
 		case SendingRequest:
-			logger.PfcpLog.Debugf("Remove Request Transaction [%d]", tx.SequenceNumber)
+			logger.PfcpLog.Debugw("Remove Request Transaction", "sequence_number", tx.SequenceNumber)
 		case SendingResponse:
-			logger.PfcpLog.Debugf("Remove Response Transaction [%d]", tx.SequenceNumber)
+			logger.PfcpLog.Debugw("Remove Response Transaction", "sequence_number", tx.SequenceNumber)
 		default:
-			logger.PfcpLog.Debugf("Remove Transaction [%d]", tx.SequenceNumber)
+			logger.PfcpLog.Debugw("Remove Transaction", "sequence_number", tx.SequenceNumber)
 		}
 
 		txTable.Delete(tx.SequenceNumber)

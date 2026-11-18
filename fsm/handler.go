@@ -65,10 +65,9 @@ func InitFsm() {
 
 func HandleEvent(smContext *smf_context.SMContext, event SmEvent, eventData SmEventData) error {
 	ctxtState := smContext.SMContextState
-	smContext.SubFsmLog.Debugf("handle fsm event[%v], state[%v] ", event.String(), ctxtState.String())
+	smContext.SubFsmLog.Debugw("Handle fsm event, state", "event", event.String(), "ctxt_state", ctxtState.String())
 	if nextState, err := SmfFsmHandler[smContext.SMContextState][event](event, &eventData); err != nil {
-		smContext.SubFsmLog.Errorf("fsm state[%v] event[%v], next-state[%v] error, %v",
-			smContext.SMContextState.String(), event.String(), nextState.String(), err.Error())
+		smContext.SubFsmLog.Errorw("Fsm state event error", "sm_context_state", smContext.SMContextState.String(), "event", event.String(), "next_state", nextState.String(), "error", err)
 		return err
 	} else {
 		smContext.ChangeState(nextState)
@@ -84,7 +83,7 @@ var SmfTxnFsmHandle SmfTxnFsm
 func EmptyEventHandler(event SmEvent, eventData *SmEventData) (smf_context.SMContextState, error) {
 	txn := eventData.Txn.(*transaction.Transaction)
 	smCtxt := txn.Ctxt.(*smf_context.SMContext)
-	smCtxt.SubFsmLog.Errorf("unhandled event[%s] ", event.String())
+	smCtxt.SubFsmLog.Errorw("Unhandled event", "event", event.String())
 	return smCtxt.SMContextState, fmt.Errorf("fsm error, unhandled event[%s] and event data[%s] ", event.String(), eventData.String())
 }
 
@@ -103,15 +102,15 @@ func HandleStatePfcpCreatePendingEventPfcpSessCreate(event SmEvent, eventData *S
 	smCtxt := txn.Ctxt.(*smf_context.SMContext)
 
 	producer.SendPFCPRules(smCtxt)
-	smCtxt.SubFsmLog.Debug("waiting for pfcp session establish response")
+	smCtxt.SubFsmLog.Debugw("Waiting for pfcp session establish response")
 	switch <-smCtxt.SBIPFCPCommunicationChan {
 	case smf_context.SessionEstablishSuccess:
-		smCtxt.SubFsmLog.Debug("pfcp session establish response success")
+		smCtxt.SubFsmLog.Debugw("Pfcp session establish response success")
 		return smf_context.SmStateN1N2TransferPending, nil
 	case smf_context.SessionEstablishFailed:
 		fallthrough
 	default:
-		smCtxt.SubFsmLog.Errorf("pfcp session establish response failure")
+		smCtxt.SubFsmLog.Errorw("Pfcp session establish response failure")
 		return smf_context.SmStatePfcpCreatePending, fmt.Errorf("pfcp establishment failure")
 	}
 }
@@ -121,7 +120,7 @@ func HandleStateN1N2TransferPendingEventN1N2Transfer(event SmEvent, eventData *S
 	smCtxt := txn.Ctxt.(*smf_context.SMContext)
 
 	if err := producer.SendPduSessN1N2Transfer(smCtxt, true); err != nil {
-		smCtxt.SubFsmLog.Errorf("N1N2 transfer failure error, %v ", err.Error())
+		smCtxt.SubFsmLog.Errorw("N1N2 transfer failure error", "error", err)
 		return smf_context.SmStateN1N2TransferPending, fmt.Errorf("N1N2 Transfer failure error, %v ", err.Error())
 	}
 	return smf_context.SmStateActive, nil
@@ -141,7 +140,7 @@ func HandleStatePfcpCreatePendingEventPfcpSessCreateFailure(event SmEvent, event
 
 	// sending n1n2 transfer failure to amf
 	if err := producer.SendPduSessN1N2Transfer(smCtxt, false); err != nil {
-		smCtxt.SubFsmLog.Errorf("N1N2 transfer failure error, %v ", err.Error())
+		smCtxt.SubFsmLog.Errorw("N1N2 transfer failure error", "error", err)
 		return smf_context.SmStateN1N2TransferPending, fmt.Errorf("N1N2 Transfer failure error, %v ", err.Error())
 	}
 	return smf_context.SmStateInit, nil
@@ -152,7 +151,7 @@ func HandleStateActiveEventPduSessModify(event SmEvent, eventData *SmEventData) 
 	smCtxt := txn.Ctxt.(*smf_context.SMContext)
 
 	if err := producer.HandlePDUSessionSMContextUpdate(eventData.Txn); err != nil {
-		smCtxt.SubFsmLog.Errorf("sm context update error, %v ", err.Error())
+		smCtxt.SubFsmLog.Errorw("Sm context update error", "error", err)
 		return smf_context.SmStateActive, err
 	}
 	return smf_context.SmStateActive, nil
@@ -163,7 +162,7 @@ func HandleStateActiveEventPduSessRelease(event SmEvent, eventData *SmEventData)
 	smCtxt := txn.Ctxt.(*smf_context.SMContext)
 
 	if err := producer.HandlePDUSessionSMContextRelease(eventData.Txn); err != nil {
-		smCtxt.SubFsmLog.Errorf("sm context release error, %v ", err.Error())
+		smCtxt.SubFsmLog.Errorw("Sm context release error", "error", err)
 		return smf_context.SmStateInit, err
 	}
 	return smf_context.SmStateInit, nil
@@ -174,7 +173,7 @@ func HandleStateActiveEventPduSessN1N2TransFailInd(event SmEvent, eventData *SmE
 	smCtxt := txn.Ctxt.(*smf_context.SMContext)
 
 	if err := producer.HandlePduSessN1N2TransFailInd(eventData.Txn); err != nil {
-		smCtxt.SubFsmLog.Errorf("error while processing HandlePduSessN1N2TransferFailureIndication, %v ", err.Error())
+		smCtxt.SubFsmLog.Errorw("Error while processing HandlePduSessN1N2TransferFailureIndication", "error", err)
 		return smf_context.SmStateInit, err
 	}
 	return smf_context.SmStateInit, nil
@@ -186,7 +185,7 @@ func HandleStateActiveEventPolicyUpdateNotify(event SmEvent, eventData *SmEventD
 
 	if err := producer.HandleSMPolicyUpdateNotify(eventData.Txn); err != nil {
 		txn.Err = err
-		smCtxt.SubFsmLog.Errorf("sm policy update error, %v ", err.Error())
+		smCtxt.SubFsmLog.Errorw("Sm policy update error", "error", err)
 		return smf_context.SmStateActive, fmt.Errorf("pdu session create error, %v ", err.Error())
 	}
 

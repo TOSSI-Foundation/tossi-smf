@@ -12,7 +12,7 @@ traffic and **enforce volume quotas**.
 - **Base:** `omec-project/smf` @ tag **`v4.1.0`** (the commit behind the deployed `rel-4.1.0` image).
 - **Reference implementation:** `free5gc/smf` @ **`v1.4.5`** (which has full URR support).
 - **Commit:** `e0787fe` — *"feat: implement URR (usage reporting) support in the SMF"*.
-- **Author:** Shiva-Marshall.
+- **Author:** Aditya-gairola.
 
 ---
 

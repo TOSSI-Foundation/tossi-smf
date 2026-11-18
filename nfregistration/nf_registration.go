@@ -12,8 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"github.com/omec-project/smf/consumer"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
@@ -39,25 +40,25 @@ func StartNfRegistrationService(ctx context.Context, sessionManagementConfigChan
 	var registerCtx context.Context
 	lastRegisteredConfig := []nfConfigApi.SessionManagement{}
 	nfInstanceID := smf_context.SMF_Self().NfInstanceID
-	logger.NrfRegistrationLog.Infof("SMF[%s]: register to NRF service started", nfInstanceID)
+	logger.NrfRegistrationLog.Infow("SMF: register to NRF service started", "smf", nfInstanceID)
 	for {
 		select {
 		case <-ctx.Done():
 			if registerCancel != nil {
 				registerCancel()
 			}
-			logger.NrfRegistrationLog.Infof("SMF[%s]: NF registration service shutting down", nfInstanceID)
+			logger.NrfRegistrationLog.Infow("SMF: NF registration service shutting down", "smf", nfInstanceID)
 			return
 
 		case newConfig := <-sessionManagementConfigChan:
 			if len(newConfig) == 0 {
-				logger.NrfRegistrationLog.Debugf("SMF[%s]: session management config is empty. SMF will deregister", nfInstanceID)
+				logger.NrfRegistrationLog.Debugw("SMF: session management config is empty. SMF will deregister", "smf", nfInstanceID)
 				DeregisterNF()
 				lastRegisteredConfig = nil
 				continue
 			}
 			if IsRegistrationRequired(newConfig, lastRegisteredConfig) {
-				logger.NrfRegistrationLog.Debugf("SMF[%s]: detected changes in NF profile relevant config. Registering...", nfInstanceID)
+				logger.NrfRegistrationLog.Debugw("SMF: detected changes in NF profile relevant config. Registering", "smf", nfInstanceID)
 				if registerCancel != nil {
 					registerCancel()
 				}
@@ -65,12 +66,12 @@ func StartNfRegistrationService(ctx context.Context, sessionManagementConfigChan
 				go registerNF(registerCtx, newConfig)
 				copyConfig, err := deepCopySessionManagement(newConfig)
 				if err != nil {
-					logger.NrfRegistrationLog.Errorf("deep copy failed: %v", err)
+					logger.NrfRegistrationLog.Errorw("Deep copy failed", "error", err)
 					continue
 				}
 				lastRegisteredConfig = copyConfig
 			} else {
-				logger.NrfRegistrationLog.Debugf("SMF[%s]: no changes in NF profile relevant config. Skipping re-registration.", nfInstanceID)
+				logger.NrfRegistrationLog.Debugw("SMF: no changes in NF profile relevant config. Skipping re-registration", "smf", nfInstanceID)
 			}
 		}
 	}
@@ -130,20 +131,21 @@ var registerNF = func(registerCtx context.Context, newSessionManagementConfig []
 	for {
 		select {
 		case <-registerCtx.Done():
-			logger.NrfRegistrationLog.Infoln("no-op. Registration context was cancelled")
+			logger.NrfRegistrationLog.Infow("NRF registration no longer needed: it was cancelled")
 			return
 		case <-time.After(interval):
 			if registerCtx.Err() != nil {
-				logger.NrfRegistrationLog.Infof("SMF[%s]: registration aborted just before sending RegisterNFInstance", nfInstanceID)
+				logger.NrfRegistrationLog.Infow("SMF: registration aborted just before sending RegisterNFInstance", "smf", nfInstanceID)
 				return
 			}
 			nfProfile, _, err := consumer.SendRegisterNFInstance(newSessionManagementConfig)
 			if err != nil {
-				logger.NrfRegistrationLog.Errorln("register SMF instance to NRF failed. Will retry.", err.Error())
+				logger.NrfRegistrationLog.Errorw("Registration with the NRF failed, retrying", "error", err.Error())
 				interval = retryTime
 				continue
 			}
-			logger.NrfRegistrationLog.Infoln("register SMF instance to NRF with updated profile succeeded")
+			logger.NrfRegistrationLog.Infow("Registered with the NRF", "heartbeat_s", nfProfile.GetHeartBeatTimer())
+			tossilog.LogReady(logger.AppLog, "SMF", "heartbeat_s", nfProfile.GetHeartBeatTimer())
 			startKeepAliveTimer(nfProfile.GetHeartBeatTimer(), newSessionManagementConfig)
 			return
 		}
@@ -157,7 +159,7 @@ func heartbeatNF(sessionConfig []nfConfigApi.SessionManagement) {
 	keepAliveTimerMutex.Lock()
 	if keepAliveTimer == nil {
 		keepAliveTimerMutex.Unlock()
-		logger.NrfRegistrationLog.Infoln("heartbeat timer has been stopped, heartbeat will not be sent to NRF")
+		logger.NrfRegistrationLog.Infow("NRF heartbeat stopped")
 		return
 	}
 	keepAliveTimerMutex.Unlock()
@@ -169,29 +171,30 @@ func heartbeatNF(sessionConfig []nfConfigApi.SessionManagement) {
 			Value: models.NFSTATUS_REGISTERED,
 		},
 	}
+	patchItem = append(patchItem, loadPatch()...)
 	nfProfile, problemDetails, err := consumer.SendUpdateNFInstance(patchItem)
 
 	if shouldRegister(problemDetails, err) {
-		logger.NrfRegistrationLog.Debugln("NF heartbeat failed. Trying to register again")
+		logger.NrfRegistrationLog.Debugw("NF heartbeat failed. Trying to register again")
 		nfProfile, _, err = consumer.SendRegisterNFInstance(sessionConfig)
 		if err != nil {
-			logger.NrfRegistrationLog.Errorln("register SMF instance error:", err.Error())
+			logger.NrfRegistrationLog.Errorw("Registration with the NRF failed", "error", err.Error())
 		} else {
-			logger.NrfRegistrationLog.Infoln("register SMF instance to NRF with updated profile succeeded")
+			logger.NrfRegistrationLog.Infow("Registered with the NRF", "heartbeat_s", nfProfile.GetHeartBeatTimer())
 		}
 	} else {
-		logger.NrfRegistrationLog.Debugln("SMF update NF instance (heartbeat) succeeded")
+		logger.NrfRegistrationLog.Debugw("SMF update NF instance (heartbeat) succeeded")
 	}
 	startKeepAliveTimer(nfProfile.GetHeartBeatTimer(), sessionConfig)
 }
 
 func shouldRegister(problemDetails *models.ProblemDetails, err error) bool {
 	if problemDetails != nil {
-		logger.NrfRegistrationLog.Warnln("SMF update NF instance (heartbeat) problem details:", problemDetails)
+		logger.NrfRegistrationLog.Warnw("The NRF refused a heartbeat", "problem", fmt.Sprintf("%+v", problemDetails))
 		return true
 	}
 	if err != nil {
-		logger.NrfRegistrationLog.Warnln("SMF update NF instance (heartbeat) error:", err.Error())
+		logger.NrfRegistrationLog.Warnw("Heartbeat to the NRF failed", "error", err.Error())
 		return true
 	}
 	return false
@@ -203,10 +206,10 @@ var DeregisterNF = func() {
 	keepAliveTimerMutex.Unlock()
 	err := consumer.SendDeregisterNFInstance()
 	if err != nil {
-		logger.NrfRegistrationLog.Warnln("deregister instance from NRF error:", err.Error())
+		logger.NrfRegistrationLog.Warnw("Deregistration from the NRF failed", "error", err.Error())
 		return
 	}
-	logger.NrfRegistrationLog.Infoln("deregister instance from NRF successful")
+	logger.NrfRegistrationLog.Infow("Deregistered from the NRF")
 }
 
 func startKeepAliveTimer(profileHeartbeatTimer int32, sessionConfig []nfConfigApi.SessionManagement) {
@@ -220,13 +223,13 @@ func startKeepAliveTimer(profileHeartbeatTimer int32, sessionConfig []nfConfigAp
 	heartbeatFunction := func() { heartbeatNF(sessionConfig) }
 	// AfterFunc starts a timer and waits for keepAliveTimer to elapse and then calls heartbeatNF function
 	keepAliveTimer = afterFunc(time.Duration(heartbeatTimer)*time.Second, heartbeatFunction)
-	logger.NrfRegistrationLog.Debugf("started heartbeat timer: %d sec", heartbeatTimer)
+	logger.NrfRegistrationLog.Debugw("Started heartbeat timer sec", "heartbeat_timer", heartbeatTimer)
 }
 
 func stopKeepAliveTimer() {
 	if keepAliveTimer != nil {
 		keepAliveTimer.Stop()
 		keepAliveTimer = nil
-		logger.NrfRegistrationLog.Debugln("stopped heartbeat timer")
+		logger.NrfRegistrationLog.Debugw("Stopped heartbeat timer")
 	}
 }

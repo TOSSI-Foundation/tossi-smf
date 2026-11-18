@@ -7,6 +7,7 @@
 package upf
 
 import (
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"time"
 
 	"github.com/omec-project/smf/context"
@@ -39,12 +40,12 @@ func InitPfcpHeartbeatRequest() {
 			if (upf.UPF.UPFStatus == context.AssociatedSetUpSuccess) && upf.UPF.NHeartBeat < maxHeartbeatRetry {
 				err := message.SendHeartbeatRequest(upf.NodeID, upf.Port) // needs lock in sync rsp(adapter mode)
 				if err != nil {
-					logger.PfcpLog.Errorf("send pfcp heartbeat request failed: %v for UPF[%v, %v]: ", err, upf.NodeID, upf.NodeID.ResolveNodeIdToIp())
+					logger.PfcpLog.Errorw("PFCP heartbeat request not sent to the UPF", "error", err, "upf", tossilog.Text(upf.NodeID), "upf_ip", tossilog.Text(upf.NodeID.ResolveNodeIdToIp()))
 				} else {
 					upf.UPF.NHeartBeat++
 				}
 			} else if upf.UPF.NHeartBeat == maxHeartbeatRetry {
-				logger.PfcpLog.Errorf("pfcp heartbeat failure for UPF: [%v]", upf.NodeID)
+				logger.PfcpLog.Errorw("Pfcp heartbeat failure for UPF", "node_id", tossilog.Text(upf.NodeID))
 				heartbeatRequest := pfcp_message.HeartbeatRequest{}
 				metrics.IncrementN4MsgStats(context.SMF_Self().NfInstanceID, heartbeatRequest.MessageTypeName(), "Out", "Failure", "Timeout")
 				upf.UPF.UPFStatus = context.NotAssociated
@@ -80,12 +81,12 @@ func probeUpf(upNode *context.UPNode) {
 
 	if upNode.UPF.UPFStatus == context.AssociatedSettingUp &&
 		time.Since(upNode.UPF.AssociationSetupSentAt) > associationSetupTimeout {
-		logger.PfcpLog.Warnf("pfcp association setup response never arrived for UPF[%v]; retrying", upNode.NodeID)
+		logger.PfcpLog.Warnw("Pfcp association setup response never arrived; retrying", "upf", tossilog.Text(upNode.NodeID))
 		upNode.UPF.UPFStatus = context.NotAssociated
 	}
 	if upNode.UPF.UPFStatus == context.NotAssociated {
 		if err := message.SendPfcpAssociationSetupRequest(upNode.NodeID, upNode.Port); err != nil {
-			logger.PfcpLog.Errorf("send pfcp association setup request failed: %v ", err)
+			logger.PfcpLog.Errorw("Send pfcp association setup request failed", "error", err)
 			return
 		}
 		upNode.UPF.UPFStatus = context.AssociatedSettingUp

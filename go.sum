@@ -1,5 +1,3 @@
-github.com/Shiva-Marshall/Tossi-libs v0.0.0-20261022130834-3cc709c6dcf3 h1:LKvtkqb8KB6ZfyAgUM9XqQfTwgDqSz4R1V71N+Vovb4=
-github.com/Shiva-Marshall/Tossi-libs v0.0.0-20261022130834-3cc709c6dcf3/go.mod h1:vZn2ONT4OjQXWFWznWNgvGU9PNoqJ11AVmDROhUVL7c=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/bytedance/gopkg v0.1.4 h1:oZnQwnX82KAIWb7033bEwtxvTqXcYMxDBaQxo5JJHWM=

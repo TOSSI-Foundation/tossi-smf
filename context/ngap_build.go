@@ -11,15 +11,71 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Shiva-Marshall/Tossi-libs/ngap/aper"
-	"github.com/Shiva-Marshall/Tossi-libs/ngap/ngapConvert"
-	"github.com/Shiva-Marshall/Tossi-libs/ngap/ngapType"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/ngap/aper"
+	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapConvert"
+	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapType"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/qos"
 )
 
 const DefaultNonGBR5QI = 9
+
+// isGBR5QI reports whether a standardized 5QI is a GBR or delay-critical GBR one (TS 23.501 table
+// 5.7.4-1).
+func isGBR5QI(fiveQI int32) bool {
+	switch {
+	case fiveQI >= 1 && fiveQI <= 4, fiveQI >= 65 && fiveQI <= 67, fiveQI >= 71 && fiveQI <= 76,
+		fiveQI >= 82 && fiveQI <= 86:
+		return true
+	}
+	return false
+}
+
+// buildGBRQosInformation returns the guaranteed and maximum flow bit rates of a GBR QoS flow, or
+// nil for a non-GBR flow. TS 38.413 requires the IE for a GBR flow; without it the gNB sets up the
+// DRB with no guaranteed bit rate and a voice call cannot meet its QoS precondition. A missing
+// guaranteed rate takes the maximum rate and the reverse, as a voice decision often carries one.
+func buildGBRQosInformation(qosFlow *models.QosData) *ngapType.GBRQosInformation {
+	if qosFlow == nil || !isGBR5QI(qosFlow.GetVar5qi()) {
+		return nil
+	}
+	rate := func(v string) int64 {
+		if v == "" {
+			return 0
+		}
+		bps, err := StringToBitRate(v)
+		if err != nil {
+			logger.CtxLog.Warnw("QoS flow: unreadable bit rate", "qos_id", qosFlow.GetQosId(), "v", v, "error", err)
+			return 0
+		}
+		return int64(bps)
+	}
+	mbrDl, mbrUl := rate(qosFlow.GetMaxbrDl()), rate(qosFlow.GetMaxbrUl())
+	gbrDl, gbrUl := rate(qosFlow.GetGbrDl()), rate(qosFlow.GetGbrUl())
+	if gbrDl == 0 {
+		gbrDl = mbrDl
+	}
+	if gbrUl == 0 {
+		gbrUl = mbrUl
+	}
+	if mbrDl == 0 {
+		mbrDl = gbrDl
+	}
+	if mbrUl == 0 {
+		mbrUl = gbrUl
+	}
+	if mbrDl == 0 && mbrUl == 0 {
+		logger.CtxLog.Warnw("QoS flow has GBR 5QI but no bit rates", "qos_id", qosFlow.GetQosId(), "qi", qosFlow.GetVar5qi())
+		return nil
+	}
+	return &ngapType.GBRQosInformation{
+		MaximumFlowBitRateDL:    ngapType.BitRate{Value: mbrDl},
+		MaximumFlowBitRateUL:    ngapType.BitRate{Value: mbrUl},
+		GuaranteedFlowBitRateDL: ngapType.BitRate{Value: gbrDl},
+		GuaranteedFlowBitRateUL: ngapType.BitRate{Value: gbrUl},
+	}
+}
 
 func buildAllocationAndRetentionPriority(qosFlow *models.QosData, sessRule *models.SessionRule) ngapType.AllocationAndRetentionPriority {
 	priorityLevel := int64(8)
@@ -163,11 +219,20 @@ func BuildPDUSessionResourceSetupRequestTransfer(ctx *SMContext) ([]byte, error)
 		qosAddFlows = ctx.SmPolicyData.SmCtxtQosData.QosData
 	}
 
-	// PCF has provided some update
+	// PCF has provided some update. The added flows join the existing ones: a setup that carried
+	// only the added flows would drop the default flow, and the gNB would then map the new flow
+	// onto the default DRB.
 	if len(ctx.SmPolicyUpdates) > 0 {
 		smPolicyUpdates := ctx.SmPolicyUpdates[0]
 		if smPolicyUpdates.QosFlowUpdate != nil && smPolicyUpdates.QosFlowUpdate.GetAddQosFlowUpdate() != nil {
-			qosAddFlows = smPolicyUpdates.QosFlowUpdate.GetAddQosFlowUpdate()
+			merged := make(map[string]*models.QosData, len(qosAddFlows))
+			for name, flow := range qosAddFlows {
+				merged[name] = flow
+			}
+			for name, flow := range smPolicyUpdates.QosFlowUpdate.GetAddQosFlowUpdate() {
+				merged[name] = flow
+			}
+			qosAddFlows = merged
 		}
 	}
 
@@ -193,6 +258,7 @@ func BuildPDUSessionResourceSetupRequestTransfer(ctx *SMContext) ([]byte, error)
 						},
 					},
 					AllocationAndRetentionPriority: allocationAndRetentionPriority,
+					GBRQosInformation:              buildGBRQosInformation(qosFlow),
 				},
 			}
 			qosFlowsList = append(qosFlowsList, qosFlowItem)
@@ -276,10 +342,7 @@ func BuildPDUSessionResourceSetupRequestTransfer(ctx *SMContext) ([]byte, error)
 // 3GPP TS 38.413 8.2.3v16.2.0 (NGAP: PDU Session Resource Modify Request)
 func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error) {
 	// Start logging with SUPI and Session ID
-	ctx.SubPduSessLog.Infof(
-		"Building PDUSessionResourceModifyRequestTransfer for SUPI[%s], PDU Session ID[%d]",
-		ctx.Supi, ctx.PDUSessionID,
-	)
+	ctx.SubPduSessLog.Infow("Building PDUSessionResourceModifyRequestTransfer, PDU Session ID", "supi", ctx.Supi, "pdu_session_id", ctx.PDUSessionID)
 
 	resourceModifyRequestTransfer := ngapType.PDUSessionResourceModifyRequestTransfer{}
 
@@ -291,13 +354,21 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 		// If PccRules map is empty → release only
 		if len(ctx.SmPolicyUpdates[0].SmPolicyDecision.GetPccRules()) == 0 {
 			shouldSendReleaseOnly = true
-			logger.PduSessLog.Warnln("PccRules map is empty, setting shouldSendReleaseOnly = true")
+			logger.PduSessLog.Warnw("PccRules map is empty, setting shouldSendReleaseOnly = true")
 		} else {
-			// If any PCC rule is invalid (nil or empty ID) → release only
+			// If any PCC rule is unusable (no name) → release only.
+			//
+			// A rule with no identifier is not unusable: it is a deletion. The PCF sends a removed
+			// rule as null (TS 29.512) and it arrives here as an empty rule, which is how
+			// qos.GetPccRulesUpdate reads it too. The normal path below releases its flow.
 			for ruleId, rule := range ctx.SmPolicyUpdates[0].SmPolicyDecision.GetPccRules() {
-				if ruleId == "" || rule.GetPccRuleId() == "" {
+				if rule.GetPccRuleId() == "" {
+					continue
+				}
+
+				if ruleId == "" {
 					shouldSendReleaseOnly = true
-					logger.PduSessLog.Warnf("Invalid PCC Rule found (ruleId='%s'), setting shouldSendReleaseOnly = true", ruleId)
+					logger.PduSessLog.Warnw("Invalid PCC Rule found (ruleId=''), setting shouldSendReleaseOnly = true", "rule_id", ruleId)
 					break
 				}
 			}
@@ -308,19 +379,18 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	// Step 2: Handle Release-Only Case
 	// ----------------------------------------------------
 	if shouldSendReleaseOnly {
-		ctx.SubPduSessLog.Info("PCC rule ID is nil, sending only QosFlowToReleaseList")
+		ctx.SubPduSessLog.Infow("PCC rule ID is nil, sending only QosFlowToReleaseList")
 
-		// Determine QFI to release from the existing SM context QoS data (QosId carries the QFI).
+		// Find the session's default flow (QosId carries the QFI), only to keep it out of the list.
 		//
 		// Parsed at full width: GetQosFlowIdFromQosId narrows to uint8 before anything can
-		// range-check the result, so a default flow whose id is 257 asked the radio to release
-		// flow 1 -- some other session's flow, on this session.
+		// range-check the result, so a default flow whose id is 257 would be read as flow 1.
 		var qfi int32
 		for _, qd := range ctx.SmPolicyData.SmCtxtQosData.QosData {
 			if qd != nil && qd.GetDefQosFlowIndication() {
 				defaultID, err := qos.ParseQosFlowId(qd.GetQosId())
 				if err != nil {
-					ctx.SubPduSessLog.Errorf("default QoS data %q carries no usable flow identifier: %v", qd.GetQosId(), err)
+					ctx.SubPduSessLog.Errorw("Default QoS data carries no usable flow identifier", "qos_id", qd.GetQosId(), "error", err)
 
 					break
 				}
@@ -331,32 +401,32 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 			}
 		}
 		if qfi == 0 {
-			ctx.SubPduSessLog.Error("could not determine default QFI to release from SM context")
+			ctx.SubPduSessLog.Errorw("Could not determine default QFI to release from SM context")
 			return nil, fmt.Errorf("default QFI not found")
 		}
 
-		// Build QoS Flow Release List.
+		// Build QoS Flow Release List: the dedicated flows the decision withdraws, never the
+		// default flow.
 		//
-		// The flows the decision withdraws go in it as well. This branch is taken for a decision
-		// whose PCC rules are empty or unusable, which says nothing about its QoS data: a decision
-		// that also deletes a dedicated flow had that deletion dropped here, and its bearer stayed
-		// up at the radio with nothing behind it -- the fault this list was added to fix, reached
-		// through the one path that returns before reaching it.
+		// The default flow lives as long as the PDU session (TS 23.501), so a modify request may
+		// not release it. This list used to start with it: a voice bearer withdrawn mid-call
+		// asked the radio to drop both flows of the session, the CU refused ("Modification request
+		// tries to remove 2 from 2 existing QoS flows") and released the UE, and the call never
+		// got its bearer on that side.
 		qosFlowToReleaseList := ngapType.QosFlowListWithCause{}
-		qosFlowToReleaseList.List = append(qosFlowToReleaseList.List, ngapType.QosFlowWithCauseItem{
-			QosFlowIdentifier: ngapType.QosFlowIdentifier{Value: int64(qfi)},
-			Cause: ngapType.Cause{
-				Present: ngapType.CausePresentNas,
-				Nas:     &ngapType.CauseNas{Value: ngapType.CauseNasPresentNormalRelease},
-			},
-		})
-
 		for _, released := range releasedQosFlowItems(ctx) {
 			if released.QosFlowIdentifier.Value == int64(qfi) {
 				continue
 			}
 
 			qosFlowToReleaseList.List = append(qosFlowToReleaseList.List, released)
+		}
+
+		// An empty list does not encode (the IE needs at least one item), and there is nothing to
+		// ask the radio anyway: the session keeps its flows as they are.
+		if len(qosFlowToReleaseList.List) == 0 {
+			ctx.SubPduSessLog.Warnw("Decision withdraws no dedicated QoS flow; nothing to release at the radio")
+			return nil, fmt.Errorf("no dedicated QoS flow to release")
 		}
 
 		// Add IE to NGAP transfer message
@@ -369,15 +439,15 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 			},
 		}
 		resourceModifyRequestTransfer.ProtocolIEs.List = append(resourceModifyRequestTransfer.ProtocolIEs.List, ie)
-		ctx.SubPduSessLog.Infof("Appended QosFlowToReleaseList with %d entries", len(qosFlowToReleaseList.List))
+		ctx.SubPduSessLog.Infow("Appended QosFlowToReleaseList with entries", "list_count", len(qosFlowToReleaseList.List))
 
 		// Encode the NGAP message and return
-		ctx.SubPduSessLog.Info("Encoding PDUSessionResourceModifyRequestTransfer structure (QosFlowToReleaseList only)")
+		ctx.SubPduSessLog.Infow("Encoding PDUSessionResourceModifyRequestTransfer structure (QosFlowToReleaseList only)")
 		if buf, err := aper.MarshalWithParams(resourceModifyRequestTransfer, "valueExt"); err != nil {
-			ctx.SubPduSessLog.Errorf("Failed to encode PDUSessionResourceModifyRequestTransfer: %v", err)
+			ctx.SubPduSessLog.Errorw("Failed to encode PDUSessionResourceModifyRequestTransfer", "pdu_session_resource_modify_request_transfer", err)
 			return nil, fmt.Errorf("encode resourceModifyRequestTransfer failed: %w", err)
 		} else {
-			ctx.SubPduSessLog.Infof("Successfully built and encoded PDUSessionResourceModifyRequestTransfer (QosFlowToReleaseList only)")
+			ctx.SubPduSessLog.Infow("Successfully built and encoded PDUSessionResourceModifyRequestTransfer (QosFlowToReleaseList only)")
 			return buf, nil
 		}
 	}
@@ -389,13 +459,13 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	// Get selected session rule
 	sessRule := ctx.SelectedSessionRule()
 	if sessRule == nil {
-		ctx.SubPduSessLog.Error("SelectedSessionRule is nil")
+		ctx.SubPduSessLog.Errorw("SelectedSessionRule is nil")
 		return nil, fmt.Errorf("sessRule is nil")
 	}
 
 	// Session AMBR must be present
 	if sessRule.AuthSessAmbr == nil {
-		ctx.SubPduSessLog.Error("AuthSessAmbr is nil")
+		ctx.SubPduSessLog.Errorw("AuthSessAmbr is nil")
 		return nil, fmt.Errorf("no PDU Session AMBR")
 	}
 
@@ -415,7 +485,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 			if parseErr != nil {
 				// Same reason as everywhere else in this builder: narrowing first makes 257 into
 				// flow 1, and the fallback below would ask the radio about it.
-				ctx.SubPduSessLog.Errorf("default QoS data %q carries no usable flow identifier: %v", qd.GetQosId(), parseErr)
+				ctx.SubPduSessLog.Errorw("Default QoS data carries no usable flow identifier", "qos_id", qd.GetQosId(), "error", parseErr)
 
 				break
 			}
@@ -425,7 +495,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 		}
 	}
 	if qfi == 0 {
-		ctx.SubPduSessLog.Error("could not determine default QFI from SM context")
+		ctx.SubPduSessLog.Errorw("Could not determine default QFI from SM context")
 		return nil, fmt.Errorf("default QFI not found")
 	}
 
@@ -451,10 +521,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 					continue
 				}
 
-				ctx.SubPduSessLog.Infof(
-					"QoSId=%s, Var5QI=%d, GBR: UL=%s, DL=%s, MBR: UL=%s, DL=%s",
-					qos.GetQosId(), qos.GetVar5qi(), qos.GetGbrUl(), qos.GetGbrDl(), qos.GetMaxbrUl(), qos.GetMaxbrDl(),
-				)
+				ctx.SubPduSessLog.Infow("QoSId, GBR, MBR", "qos_id", qos.GetQosId(), "var5_qi", qos.GetVar5qi(), "ul", qos.GetGbrUl(), "dl", qos.GetGbrDl(), "ul_2", qos.GetMaxbrUl(), "dl_2", qos.GetMaxbrDl())
 				// Override AMBR with GBR if available
 				if qos.GetGbrDl() != "" {
 					if val, err := StringToBitRate(qos.GetGbrDl()); err == nil {
@@ -471,8 +538,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 			}
 		}
 	}
-	ctx.SubPduSessLog.Infof("Using QoS: DL = %d bps, UL = %d bps, qfi = %d , arp = %d ",
-		gbdownlink, gbuplink, qfi, priority)
+	ctx.SubPduSessLog.Infow("Using QoS bps bps, arp", "dl", gbdownlink, "ul", gbuplink, "qfi", qfi, "priority", priority)
 
 	// Add AMBR IE to NGAP message
 	ie := ngapType.PDUSessionResourceModifyRequestTransferIEs{
@@ -498,18 +564,18 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	if len(ctx.SmPolicyUpdates) > 0 {
 		policyUpdate := ctx.SmPolicyUpdates[0]
 		if policyUpdate != nil && policyUpdate.QosFlowUpdate != nil {
-			ctx.SubPduSessLog.Infof("Found QoS flow updates in policy updates")
+			ctx.SubPduSessLog.Infow("Found QoS flow updates in policy updates")
 
 			// Handle modified flows first
 			if len(policyUpdate.QosFlowUpdate.GetModified()) > 0 {
 				for qosId, qosData := range policyUpdate.QosFlowUpdate.GetModified() {
 					if qosData != nil {
-						ctx.SubPduSessLog.Infof("Modified QoS data: QosId[%s], Var5QI=%d", qosId, qosData.GetVar5qi())
+						ctx.SubPduSessLog.Infow("Modified QoS data", "qos_id", qosId, "var5_qi", qosData.GetVar5qi())
 						// Convert QosId string to int
 						if qfiVal, err := strconv.Atoi(qosData.GetQosId()); err == nil {
 							qfi = int32(qfiVal)
 						} else {
-							ctx.SubPduSessLog.Errorf("Invalid QosId string: %s", qosData.GetQosId())
+							ctx.SubPduSessLog.Errorw("Invalid QosId string", "qos_id", qosData.GetQosId())
 						}
 						// Apply priority and ARP if present
 						if qosData.GetPriorityLevel() > 0 {
@@ -537,11 +603,11 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 			if len(policyUpdate.QosFlowUpdate.GetAdded()) > 0 {
 				for qosId, qosData := range policyUpdate.QosFlowUpdate.GetAdded() {
 					if qosData != nil {
-						ctx.SubPduSessLog.Infof("Added QoS data: QosId[%s], Var5QI=%d", qosId, qosData.GetVar5qi())
+						ctx.SubPduSessLog.Infow("Added QoS data", "qos_id", qosId, "var5_qi", qosData.GetVar5qi())
 						if qfiVal, err := strconv.Atoi(qosData.GetQosId()); err == nil {
 							qfi = int32(qfiVal)
 						} else {
-							ctx.SubPduSessLog.Errorf("Invalid QosId string: %s", qosData.GetQosId())
+							ctx.SubPduSessLog.Errorw("Invalid QosId string", "qos_id", qosData.GetQosId())
 						}
 						if qosData.GetPriorityLevel() > 0 {
 							if pl := qosData.PriorityLevel.Get(); pl != nil {
@@ -576,10 +642,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 		}
 	}
 
-	ctx.SubPduSessLog.Infof(
-		"Final QoS Flow: QFI = %d, Priority = %d, PreemptCap = %d, PreemptVul = %d",
-		qfi, priority, arpPreemptCap, arpPreemptVul,
-	)
+	ctx.SubPduSessLog.Infow("Final QoS Flow", "qfi", qfi, "priority", priority, "preempt_cap", arpPreemptCap, "preempt_vul", arpPreemptVul)
 
 	// Build the QoS AddOrModify list from the flows this modification actually concerns.
 	//
@@ -616,7 +679,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 					// Parsed at full width rather than range-checked after narrowing: an
 					// identifier of 257 narrows to 1, which passes any check made afterwards and
 					// would modify whatever flow 1 is on this session.
-					ctx.SubPduSessLog.Errorf("skipping QoS flow %q: %v", qosFlow.GetQosId(), err)
+					ctx.SubPduSessLog.Errorw("Skipping QoS flow", "qos_id", qosFlow.GetQosId(), "error", err)
 
 					continue
 				}
@@ -632,6 +695,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 							},
 						},
 						AllocationAndRetentionPriority: buildAllocationAndRetentionPriority(qosFlow, sessRule),
+						GBRQosInformation:              buildGBRQosInformation(qosFlow),
 					},
 				})
 			}
@@ -652,14 +716,14 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	// fuller answer and the builder cannot express one yet; that is recorded as a limitation, and
 	// it does not bite here because the refused flows were never established.
 	if namedFlows > 0 && len(modifyFlows) == 0 {
-		ctx.SubPduSessLog.Errorf("modification names %d QoS flow(s), none with a usable identifier", namedFlows)
+		ctx.SubPduSessLog.Errorw("Modification names QoS flow(s), none with a usable identifier", "named_flows", namedFlows)
 		return nil, fmt.Errorf("no usable QoS flow identifier among %d named flow(s)", namedFlows)
 	}
 
 	deleteOnly := len(modifyFlows) == 0 && policyUpdateDeletesFlows(ctx)
 
 	if len(modifyFlows) == 0 && !deleteOnly {
-		ctx.SubPduSessLog.Infof("modification names no QoS flows; asking the radio about the default flow %d", qfi)
+		ctx.SubPduSessLog.Infow("Modification names no QoS flows; asking the radio about the default flow", "qfi", qfi)
 		modifyFlows = []ngapType.QosFlowAddOrModifyRequestItem{{
 			QosFlowIdentifier: ngapType.QosFlowIdentifier{Value: int64(qfi)},
 			QosFlowLevelQosParameters: &ngapType.QosFlowLevelQosParameters{
@@ -679,9 +743,9 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	}
 
 	if deleteOnly {
-		ctx.SubPduSessLog.Infof("modification carries only deletions; the radio is asked to add or modify nothing")
+		ctx.SubPduSessLog.Infow("Modification carries only deletions; the radio is asked to add or modify nothing")
 	} else {
-		ctx.SubPduSessLog.Infof("asking the radio to add or modify %d QoS flow(s)", len(modifyFlows))
+		ctx.SubPduSessLog.Infow("Asking the radio to add or modify QoS flow(s)", "modify_flows_count", len(modifyFlows))
 		ie = buildQosFlowAddOrModifyIE(modifyFlows)
 		resourceModifyRequestTransfer.ProtocolIEs.List = append(resourceModifyRequestTransfer.ProtocolIEs.List, ie)
 	}
@@ -699,7 +763,7 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	// The default-flow case is untouched. It is handled by the release-only path above, which this
 	// does not reach.
 	if released := releasedQosFlowItems(ctx); len(released) > 0 {
-		ctx.SubPduSessLog.Infof("asking the radio to release %d QoS flow(s)", len(released))
+		ctx.SubPduSessLog.Infow("Asking the radio to release QoS flow(s)", "released_count", len(released))
 		resourceModifyRequestTransfer.ProtocolIEs.List = append(resourceModifyRequestTransfer.ProtocolIEs.List,
 			buildQosFlowToReleaseIE(released))
 	}
@@ -707,12 +771,12 @@ func BuildPDUSessionResourceModifyRequestTransfer(ctx *SMContext) ([]byte, error
 	// ----------------------------------------------------
 	// Step 6: Encode NGAP message
 	// ----------------------------------------------------
-	ctx.SubPduSessLog.Info("Encoding PDUSessionResourceModifyRequestTransfer structure")
+	ctx.SubPduSessLog.Infow("Encoding PDUSessionResourceModifyRequestTransfer structure")
 	if buf, err := aper.MarshalWithParams(resourceModifyRequestTransfer, "valueExt"); err != nil {
-		ctx.SubPduSessLog.Errorf("Failed to encode PDUSessionResourceModifyRequestTransfer: %v", err)
+		ctx.SubPduSessLog.Errorw("Failed to encode PDUSessionResourceModifyRequestTransfer", "pdu_session_resource_modify_request_transfer", err)
 		return nil, fmt.Errorf("encode resourceModifyRequestTransfer failed: %w", err)
 	} else {
-		ctx.SubPduSessLog.Infof("Successfully built and encoded PDUSessionResourceModifyRequestTransfer")
+		ctx.SubPduSessLog.Infow("Successfully built and encoded PDUSessionResourceModifyRequestTransfer")
 		return buf, nil
 	}
 }
@@ -901,7 +965,7 @@ func releasedQosFlowItems(ctx *SMContext) []ngapType.QosFlowWithCauseItem {
 	release := func(name, identifier string) {
 		qfi, err := qos.ParseQosFlowId(identifier)
 		if err != nil {
-			ctx.SubPduSessLog.Warnf("deleted QoS data %q carries no usable flow identifier (%v); the radio is not asked to release it", name, err)
+			ctx.SubPduSessLog.Warnw("Deleted QoS data carries no usable flow identifier; the radio is not asked to release it", "name", name, "error", err)
 
 			return
 		}
