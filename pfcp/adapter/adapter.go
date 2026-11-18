@@ -254,7 +254,7 @@ func HandlePfcpSessionEstablishmentResponse(msg *udp.Message) {
 			return
 		}
 		pfcpSessionCtx.RemoteSEID = rspUPFseid.SEID
-		smContext.SubPfcpLog.Infow("In HandlePfcpSessionEstablishmentResponse rsp.UPFSEID.Seid", "seid", tossilog.Text(rspUPFseid.SEID))
+		smContext.SubPfcpLog.Debugw("In HandlePfcpSessionEstablishmentResponse rsp.UPFSEID.Seid", "seid", tossilog.Text(rspUPFseid.SEID))
 	}
 
 	// Get N3 interface UPF
