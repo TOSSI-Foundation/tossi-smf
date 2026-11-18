@@ -236,7 +236,7 @@ var SendRegisterNFInstance = func(sessionManagementConfig []nfConfigApi.SessionM
 		resourceNrfUri = resourceUri[:strings.Index(resourceUri, "/nnrf-nfm/")]
 		retrieveNfInstanceId := resourceUri[strings.LastIndex(resourceUri, "/")+1:]
 		self.NfInstanceID = retrieveNfInstanceId
-		logger.ConsumerLog.Debugw("SMF NF profile registered to the NRF")
+		logger.ConsumerLog.Infow("SMF NF profile registered to the NRF")
 		return receivedNfProfile, resourceNrfUri, nil
 	default:
 		if receivedNfProfile == nil {

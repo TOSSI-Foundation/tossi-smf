@@ -501,7 +501,7 @@ func DeleteSmContextInDBBySEID(seidUint uint64) {
 	seid := SeidConv(seidUint)
 	logger.DataRepoLog.Infow("Db - delete SMContext In DB by seid")
 	filter := bson.M{"seid": seid}
-	logger.DataRepoLog.Infow("Filter", "filter", tossilog.Text(filter))
+	logger.DataRepoLog.Debugw("Filter", "filter", tossilog.Text(filter))
 
 	result, getOneErr := mongoapi.CommonDBClient.RestfulAPIGetOne(SeidSmContextCol, filter)
 	if getOneErr != nil {

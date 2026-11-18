@@ -108,7 +108,7 @@ func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.Nod
 		if pendingUPF.IsEmpty() {
 			bpMGR.AddingPSAState = context.Finished
 			bpMGR.BPStatus = context.AddPSASuccess
-			logger.CtxLog.Infow("Add PSA success")
+			logger.CtxLog.Debugw("Add PSA success")
 		}
 	}
 }
@@ -392,7 +392,7 @@ func UpdateRANAndIUPFUpLink(smContext *context.SMContext) {
 	if bpMGR.PendingUPF.IsEmpty() {
 		bpMGR.AddingPSAState = context.Finished
 		bpMGR.BPStatus = context.AddPSASuccess
-		logger.CtxLog.Infow("Add PSA success")
+		logger.CtxLog.Debugw("Add PSA success")
 	} else {
 		bpMGR.AddingPSAState = context.UpdatingRANAndIUPFUpLink
 	}

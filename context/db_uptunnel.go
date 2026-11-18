@@ -153,7 +153,7 @@ func ToBsonMNodeInDB(data *DataPathNodeInDB) (ret bson.M) {
 func StoreNodeInDB(nodeInDB *DataPathNodeInDB) {
 	itemBsonA := ToBsonMNodeInDB(nodeInDB)
 	filter := bson.M{"nodeIDInDB": nodeInDB.DataPathNodeUPFNodeID}
-	logger.DataRepoLog.Infow("Filter", "filter", tossilog.Text(filter))
+	logger.DataRepoLog.Debugw("Filter", "filter", tossilog.Text(filter))
 
 	_, postErr := mongoapi.CommonDBClient.RestfulAPIPost(NodeInDBCol, filter, itemBsonA)
 	if postErr != nil {
