@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/msgtypes/svcmsgtypes"
 	"github.com/omec-project/smf/transaction"

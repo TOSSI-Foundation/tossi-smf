@@ -9,6 +9,7 @@ package context
 import (
 	"errors"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"math"
 	"net"
 	"reflect"
@@ -16,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
 	"github.com/google/uuid"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -114,7 +115,7 @@ func NewUPFInterfaceInfo(i *factory.InterfaceUpfInfoItem) *UPFInterfaceInfo {
 	interfaceInfo.IPv4EndPointAddresses = make([]net.IP, 0)
 	interfaceInfo.IPv6EndPointAddresses = make([]net.IP, 0)
 
-	logger.CtxLog.Infoln("endpoints:", i.Endpoints)
+	logger.CtxLog.Infow("Endpoints", "endpoints", tossilog.Text(i.Endpoints))
 
 	for _, endpoint := range i.Endpoints {
 		eIP := net.ParseIP(endpoint)
@@ -145,7 +146,7 @@ func (i *UPFInterfaceInfo) IP(pduSessType uint8) (net.IP, error) {
 
 	if i.EndpointFQDN != "" {
 		if resolvedAddr, err := net.ResolveIPAddr("ip", i.EndpointFQDN); err != nil {
-			logger.CtxLog.Errorf("resolve addr [%s] failed", i.EndpointFQDN)
+			logger.CtxLog.Errorw("Resolve addr failed", "endpoint_fqdn", i.EndpointFQDN)
 		} else {
 			switch pduSessType {
 			case nasMessage.PDUSessionTypeIPv4:
@@ -206,7 +207,7 @@ func NewUPTunnel() (tunnel *UPTunnel) {
 func (upTunnel *UPTunnel) AddDataPath(dataPath *DataPath) {
 	pathID, err := upTunnel.PathIDGenerator.Allocate()
 	if err != nil {
-		logger.CtxLog.Warnf("allocate pathID error: %+v", err)
+		logger.CtxLog.Warnw("Allocate pathID failed", "error", err)
 		return
 	}
 
@@ -301,14 +302,14 @@ func (upf *UPF) GetInterface(interfaceType models.UPInterfaceType, dnn string) *
 	switch interfaceType {
 	case models.UPINTERFACETYPE_N3:
 		for i, iface := range upf.N3Interfaces {
-			logger.CtxLog.Debugf("checking N3 interface %d: NetworkInstance: %s, Requested DNN: %s", i, iface.NetworkInstance, dnn)
+			logger.CtxLog.Debugw("Checking N3 interface, Requested DNN", "i", i, "network_instance", iface.NetworkInstance, "dnn", dnn)
 			if iface.NetworkInstance == dnn {
 				return &upf.N3Interfaces[i]
 			}
 		}
 	case models.UPINTERFACETYPE_N9:
 		for i, iface := range upf.N9Interfaces {
-			logger.CtxLog.Debugf("checking N9 interface %d: NetworkInstance: %s, Requested DNN: %s", i, iface.NetworkInstance, dnn)
+			logger.CtxLog.Debugw("Checking N9 interface, Requested DNN", "i", i, "network_instance", iface.NetworkInstance, "dnn", dnn)
 			if iface.NetworkInstance == dnn {
 				return &upf.N9Interfaces[i]
 			}
@@ -333,7 +334,7 @@ func RetrieveUPFNodeByNodeID(nodeID NodeID) *UPF {
 			(curUPF.NodeID.NodeIdType == NodeIdTypeFqdn || nodeID.NodeIdType == NodeIdTypeFqdn) {
 			curUPFNodeIdIP := curUPF.NodeID.ResolveNodeIdToIp().To4()
 			nodeIdIP := nodeID.ResolveNodeIdToIp().To4()
-			logger.CtxLog.Debugf("retrieveUPF - upfNodeIdIP:[%+v], nodeIdIP:[%+v]", curUPFNodeIdIP, nodeIdIP)
+			logger.CtxLog.Debugw("RetrieveUPF - upfNodeIdIP", "cur_upf_node_id_ip", tossilog.Lazy(curUPFNodeIdIP), "node_id_ip", tossilog.Lazy(nodeIdIP))
 			if reflect.DeepEqual(curUPFNodeIdIP, nodeIdIP) {
 				targetUPF = curUPF
 				return false
@@ -344,7 +345,7 @@ func RetrieveUPFNodeByNodeID(nodeID NodeID) *UPF {
 		}
 		return true
 	})
-	logger.CtxLog.Debugf("retrieveUPF - targetUPF:[%+v]", targetUPF)
+	logger.CtxLog.Debugw("RetrieveUPF - targetUPF", "target_upf", tossilog.Lazy(targetUPF))
 	return targetUPF
 }
 
@@ -358,7 +359,7 @@ func RemoveUPFNodeByNodeID(nodeID NodeID) bool {
 			(upf.NodeID.NodeIdType == NodeIdTypeFqdn || nodeID.NodeIdType == NodeIdTypeFqdn) {
 			upfNodeIdIP := upf.NodeID.ResolveNodeIdToIp().To4()
 			nodeIdIP := nodeID.ResolveNodeIdToIp().To4()
-			logger.CtxLog.Debugf("removeUPF - upfNodeIdIP:[%+v], nodeIdIP:[%+v]", upfNodeIdIP, nodeIdIP)
+			logger.CtxLog.Debugw("RemoveUPF - upfNodeIdIP", "upf_node_id_ip", tossilog.Lazy(upfNodeIdIP), "node_id_ip", tossilog.Lazy(nodeIdIP))
 			if reflect.DeepEqual(upfNodeIdIP, nodeIdIP) {
 				return false
 			}

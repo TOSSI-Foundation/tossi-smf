@@ -7,11 +7,12 @@ package qos
 import (
 	"bytes"
 	"encoding/binary"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"strconv"
 	"strings"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/logger"
 )
 
@@ -141,15 +142,15 @@ func BuildQosRules(smPolicyUpdates *PolicyUpdate) QoSRules {
 	// New Rules to be added
 	if pccRulesUpdate != nil && pccRulesUpdate.add != nil {
 		for pccRuleName, pccRuleVal := range pccRulesUpdate.add {
-			logger.QosLog.Infof("building QoS Rule from PCC rule [%s]", pccRuleName)
+			logger.QosLog.Infow("Building QoS Rule from PCC rule", "pcc_rule_name", pccRuleName)
 			if len(pccRuleVal.GetRefQosData()) == 0 {
-				logger.QosLog.Warnf("skip QoS rule build for PCC rule [%s]: missing QoS reference", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule build for PCC rule: missing QoS reference", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			refQosData := GetQoSDataFromPolicyDecision(smPolicyDecision, pccRuleVal.RefQosData[0])
 			qosRule := BuildAddQoSRuleFromPccRule(pccRuleVal, refQosData, OperationCodeCreateNewQoSRule)
 			if qosRule == nil {
-				logger.QosLog.Warnf("skip QoS rule build for PCC rule [%s]: no QoS data, or no flows to build packet filters from", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule build for PCC rule: no QoS data, or no flows to build packet filters", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			qosRules = append(qosRules, *qosRule)
@@ -158,15 +159,15 @@ func BuildQosRules(smPolicyUpdates *PolicyUpdate) QoSRules {
 
 	if pccRulesUpdate != nil && pccRulesUpdate.mod != nil {
 		for pccRuleName, pccRuleVal := range pccRulesUpdate.mod {
-			logger.QosLog.Infof("building QoS Rule from modified PCC rule [%s]", pccRuleName)
+			logger.QosLog.Infow("Building QoS Rule from modified PCC rule", "pcc_rule_name", pccRuleName)
 			if len(pccRuleVal.GetRefQosData()) == 0 {
-				logger.QosLog.Warnf("skip QoS rule modify for PCC rule [%s]: missing QoS reference", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule modify for PCC rule: missing QoS reference", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			refQosData := GetQoSDataFromPolicyDecision(smPolicyDecision, pccRuleVal.RefQosData[0])
 			qosRule := BuildModifyQosRuleFromPccRule(pccRuleVal, refQosData, OperationCodeModifyExistingQoSRuleAndReplaceAllPacketFilters)
 			if qosRule == nil {
-				logger.QosLog.Warnf("skip QoS rule modify for PCC rule [%s]: no QoS data, or no flows to build packet filters from", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule modify for PCC rule: no QoS data, or no flows to build packet filters", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			qosRules = append(qosRules, *qosRule)
@@ -176,7 +177,7 @@ func BuildQosRules(smPolicyUpdates *PolicyUpdate) QoSRules {
 	// Rules to be deleted
 	if pccRulesUpdate != nil && pccRulesUpdate.del != nil {
 		for id := range pccRulesUpdate.del {
-			logger.QosLog.Infof("building delete QoS Rule for PCC rule [%s]", id)
+			logger.QosLog.Infow("Building delete QoS Rule for PCC rule", "id", id)
 
 			qosRule := BuildDeleteQosRuleFromPccRule(id)
 			if qosRule != nil {
@@ -202,10 +203,10 @@ func BuildQosRulesPDUMod(smPolicyUpdates *PolicyUpdate) QoSRules {
 	// ===============================
 	if pccRulesUpdate != nil && pccRulesUpdate.add != nil {
 		for pccRuleName, pccRuleVal := range pccRulesUpdate.add {
-			logger.QosLog.Infof("building QoS Rule from PCC rule [%s]", pccRuleName)
+			logger.QosLog.Infow("Building QoS Rule from PCC rule", "pcc_rule_name", pccRuleName)
 
 			if len(pccRuleVal.GetRefQosData()) == 0 {
-				logger.QosLog.Warnf("skip QoS rule build for PCC rule [%s]: missing QoS reference", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule build for PCC rule: missing QoS reference", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			// Get reference QoS data from SM Policy Decision using the RefQosData index
@@ -214,7 +215,7 @@ func BuildQosRulesPDUMod(smPolicyUpdates *PolicyUpdate) QoSRules {
 			// Build a new QoS rule from the PCC rule and reference QoS data
 			qosRule := BuildAddQoSRuleFromPccRule(pccRuleVal, refQosData, OperationCodeCreateNewQoSRule)
 			if qosRule == nil {
-				logger.QosLog.Warnf("skip QoS rule build for PCC rule [%s]: no QoS data, or no flows to build packet filters from", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule build for PCC rule: no QoS data, or no flows to build packet filters", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			// Append the constructed rule to the list
@@ -227,11 +228,11 @@ func BuildQosRulesPDUMod(smPolicyUpdates *PolicyUpdate) QoSRules {
 	// ===============================
 	if pccRulesUpdate != nil && pccRulesUpdate.mod != nil {
 		for pccRuleName, pccRuleVal := range pccRulesUpdate.mod {
-			logger.QosLog.Infof("building QoS Rule from modified PCC rule [%s]", pccRuleName)
+			logger.QosLog.Infow("Building QoS Rule from modified PCC rule", "pcc_rule_name", pccRuleName)
 
 			// Get reference QoS data for modification
 			if len(pccRuleVal.GetRefQosData()) == 0 {
-				logger.QosLog.Warnf("skip QoS rule modify for PCC rule [%s]: missing QoS reference", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule modify for PCC rule: missing QoS reference", "pcc_rule_name", pccRuleName)
 				continue
 			}
 			refQosData := GetQoSDataFromPolicyDecision(smPolicyDecision, pccRuleVal.RefQosData[0])
@@ -239,7 +240,7 @@ func BuildQosRulesPDUMod(smPolicyUpdates *PolicyUpdate) QoSRules {
 			// Build a QoS rule for modification (OperationCode can be same as create depending on implementation)
 			qosRule := BuildModifyQosRuleFromPccRule(pccRuleVal, refQosData, OperationCodeModifyExistingQoSRuleAndReplaceAllPacketFilters)
 			if qosRule == nil {
-				logger.QosLog.Warnf("skip QoS rule modify for PCC rule [%s]: no QoS data, or no flows to build packet filters from", pccRuleName)
+				logger.QosLog.Warnw("Skip QoS rule modify for PCC rule: no QoS data, or no flows to build packet filters", "pcc_rule_name", pccRuleName)
 				continue
 			}
 
@@ -253,7 +254,7 @@ func BuildQosRulesPDUMod(smPolicyUpdates *PolicyUpdate) QoSRules {
 	// ===============================
 	if pccRulesUpdate != nil && pccRulesUpdate.del != nil {
 		for id, pccRuleName := range pccRulesUpdate.del {
-			logger.QosLog.Infof("Processing PCC rule deletion: ID='%s', Rule=%+v", id, pccRuleName)
+			logger.QosLog.Infow("Processing PCC rule deletion: ID='', Rule", "id", id, "pcc_rule_name", tossilog.Text(pccRuleName))
 
 			// Build a delete QoS rule based on the PCC rule ID
 			qosRule := BuildDeleteQosRuleFromPccRule(id)
@@ -262,21 +263,17 @@ func BuildQosRulesPDUMod(smPolicyUpdates *PolicyUpdate) QoSRules {
 			if qosRule != nil {
 				qosRules = append(qosRules, *qosRule)
 
-				logger.QosLog.Infof(
-					"Built Delete QoS Rule -> Identifier=%d, OperationCode=%d, DQR=%d, QFI=%d",
-					qosRule.Identifier, qosRule.OperationCode, qosRule.DQR, qosRule.QFI,
-				)
+				logger.QosLog.Infow("Built Delete QoS Rule -> Identifier", "identifier", qosRule.Identifier, "operation_code", qosRule.OperationCode, "dqr", qosRule.DQR, "qfi", qosRule.QFI)
 			} else {
-				logger.QosLog.Warnf("Skipping QoS rule build for PCC rule ID='%s' (nil returned)", id)
+				logger.QosLog.Warnw("Skipping QoS rule build for PCC rule ID='' (nil returned)", "id", id)
 			}
 		}
 
 		for i, qr := range qosRules {
-			logger.QosLog.Infof("Final QoS Rule[%d] -> Identifier=%d, OperationCode=%d, DQR=%d, QFI=%d",
-				i, qr.Identifier, qr.OperationCode, qr.DQR, qr.QFI)
+			logger.QosLog.Infow("Final QoS Rule -> Identifier", "i", i, "identifier", qr.Identifier, "operation_code", qr.OperationCode, "dqr", qr.DQR, "qfi", qr.QFI)
 		}
 
-		logger.QosLog.Infof("Total delete QoS Rules built: %d", len(qosRules))
+		logger.QosLog.Infow("Total delete QoS Rules built", "qos_rules_count", len(qosRules))
 	}
 
 	// Return the complete list of QoS rules (added, modified, deleted)
@@ -350,19 +347,20 @@ func BuildModifyQosRuleFromPccRule(pccRule *models.PccRule, qosData *models.QosD
 // needs to be deleted.
 func BuildDeleteQosRuleFromPccRule(pccRuleId string) *QosRule {
 	if pccRuleId == "" {
-		logger.QosLog.Warnf("BuildDeleteQosRuleFromPccRule: empty PCC rule ID, skipping")
+		logger.QosLog.Warnw("BuildDeleteQosRuleFromPccRule: empty PCC rule ID, skipping")
 		return nil
 	}
 
 	qosRuleID := GetQosRuleIdFromPccRuleId(pccRuleId)
 	if qosRuleID == 0 {
-		logger.QosLog.Warnf("BuildDeleteQosRuleFromPccRule: invalid PCC rule ID %q (cannot derive QoS Rule Identifier), skipping", pccRuleId)
+		logger.QosLog.Warnw("BuildDeleteQosRuleFromPccRule: invalid PCC rule ID (cannot derive QoS Rule Identifier), skipping", "pcc_rule", pccRuleId)
 		return nil
 	}
+	// A delete carries only the rule operation. The DQR bit stays 0: set, it marks the rule as the
+	// default QoS rule, and deleting the default rule is a semantic error to the UE (cause #83).
 	qRule := QosRule{
 		Identifier:    qosRuleID,
 		OperationCode: OperationCodeDeleteExistingQoSRule,
-		DQR:           DefaultDQR,
 		QFI:           DefaultQFI,
 	}
 
@@ -385,15 +383,44 @@ func GetQosRuleIdFromPccRuleId(pccRuleId string) uint8 {
 	}
 }
 
+// BuildPacketFilterListFromPccRule builds the rule's packet filters as a UE accepts them.
+//
+// A media flow arrives as two flow descriptions that are the reverse of each other, one per
+// direction. Sent as two filters they carry identical components, which a UE rejects with 5GSM
+// cause #44 (semantic errors in packet filters), so a flow and its reverse become one
+// bidirectional filter. Each filter also gets its own identifier: the PCF does not number them,
+// and filters that all carry identifier 0 are rejected with cause #45.
 func (q *QosRule) BuildPacketFilterListFromPccRule(pccRule *models.PccRule) {
 	pfList := []PacketFilter{}
+	seen := map[string]int{}
 
-	// Iterate through
 	for _, flow := range pccRule.FlowInfos {
+		key := reverseInsensitiveFlowKey(flow.GetFlowDescription())
+		if i, ok := seen[key]; ok {
+			pfList[i].Direction = PacketFilterDirectionBidirectional
+			continue
+		}
 		pf := GetPacketFilterFromFlowInfo(&flow)
+		pf.Identifier = uint8(len(pfList)%int(PacketFilterIdBitmask)) + 1
+		seen[key] = len(pfList)
 		pfList = append(pfList, pf)
 	}
 	q.PacketFilterList = pfList
+}
+
+// reverseInsensitiveFlowKey names a flow description so that the flow and its reverse share the
+// name.
+func reverseInsensitiveFlowKey(flowDesc string) string {
+	if len(strings.Fields(flowDesc)) < 7 {
+		return flowDesc
+	}
+	ipf := DecodeFlowDescToIPFilters(flowDesc)
+	a := ipf.sAddrv4.addr + ":" + ipf.sPort
+	b := ipf.dAddrv4.addr + ":" + ipf.dPort
+	if a > b {
+		a, b = b, a
+	}
+	return ipf.protoId + "|" + a + "|" + b
 }
 
 func GetPacketFilterFromFlowInfo(flowInfo *models.FlowInformation) PacketFilter {
@@ -410,13 +437,13 @@ func GetPacketFilterFromFlowInfo(flowInfo *models.FlowInformation) PacketFilter 
 
 func GetPfId(pfID string) uint8 {
 	if pfID == "" {
-		logger.QosLog.Warn("PackFiltId is empty, defaulting to 0")
+		logger.QosLog.Warnw("PackFiltId is empty, defaulting to 0")
 		return 0
 	}
 
 	id, err := strconv.Atoi(pfID)
 	if err != nil {
-		logger.QosLog.Errorf("Error converting PackFiltId [%s] to int: %v. Defaulting to 0", pfID, err)
+		logger.QosLog.Errorw("Error converting PackFiltId to int. Defaulting to 0", "pack_filt_id", pfID, "error", err)
 		return 0
 	}
 
@@ -546,6 +573,16 @@ func (pf *PacketFilter) GetPfContent(flowDesc string) {
 		return
 	}
 
+	// The flow description is written from the network side, source then destination, and the
+	// components below take the source as remote and the destination as local. That holds for a
+	// downlink flow only: in an uplink flow the UE is the source, so the sides are swapped to keep
+	// local on the UE.
+	if pf.Direction == PacketFilterDirectionUplink {
+		ipf.sAddrv4, ipf.dAddrv4 = ipf.dAddrv4, ipf.sAddrv4
+		ipf.sPort, ipf.dPort = ipf.dPort, ipf.sPort
+		ipf.sPortRange, ipf.dPortRange = ipf.dPortRange, ipf.sPortRange
+	}
+
 	// Protocol identifier/Next header type
 	if pfc, plen := BuildPFCompProtocolId(ipf.protoId); pfc != nil {
 		pfcList = append(pfcList, *pfc)
@@ -570,11 +607,9 @@ func (pf *PacketFilter) GetPfContent(flowDesc string) {
 		pf.ContentLength += plen
 	}
 
-	// Local Addr
-	if pfc, plen := buildPFCompAddr(true, ipf.dAddrv4); pfc != nil {
-		pfcList = append(pfcList, *pfc)
-		pf.ContentLength += plen
-	}
+	// Local Addr is left out. The local side of a UE's filter is the UE's own address, and UEs
+	// reject a filter that states it with 5GSM cause #44; the local port, the remote address and
+	// port and the protocol identify the flow.
 
 	// Local Port
 	if pfc, plen := buildPFCompPort(true, ipf.dPort); pfc != nil {
@@ -629,7 +664,7 @@ func buildPFCompAddr(local bool, val IPFilterRuleIpAddrV4) (*PacketFilterCompone
 	if val.mask != "" {
 		maskInt, err := strconv.Atoi(val.mask)
 		if err != nil {
-			logger.QosLog.Errorf("error converting mask to int: %s", err)
+			logger.QosLog.Errorw("Error converting mask to int", "error", err)
 		}
 		mask = net.CIDRMask(maskInt, 32)
 		pfc.ComponentValue = append(pfc.ComponentValue, mask...)

@@ -8,6 +8,7 @@ package context
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"os"
 	"strconv"
@@ -15,12 +16,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFManagement"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nudm_SDM"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
-	"github.com/Shiva-Marshall/Tossi-libs/util/drsm"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFDiscovery"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFManagement"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nudm_SDM"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/drsm"
 	"github.com/google/uuid"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -115,10 +116,10 @@ func RetrieveDnnInformation(snssai models.Snssai, dnn string) *SnssaiSmfDnnInfo 
 		}
 	}
 	if fallback != nil {
-		logger.CtxLog.Warnf("falling back to Sst-only DNN match for Snssai: %+v and DNN: %s", lookup, dnn)
+		logger.CtxLog.Warnw("Falling back to Sst-only DNN match for Snssai and DNN", "lookup", tossilog.Text(lookup), "dnn", dnn)
 		return fallback
 	}
-	logger.CtxLog.Warnf("no match found for Snssai: %+v and DNN: %s", lookup, dnn)
+	logger.CtxLog.Warnw("No match found for Snssai and DNN", "lookup", tossilog.Text(lookup), "dnn", dnn)
 	return nil
 }
 
@@ -129,7 +130,7 @@ func AllocateLocalSEID() (uint64, error) {
 		}
 		seid32, err := smfContext.DrsmCtxts.SeidPool.AllocateInt32ID()
 		if err != nil {
-			logger.CtxLog.Errorf("allocate SEID error: %+v", err)
+			logger.CtxLog.Errorw("Allocate SEID failed", "error", err)
 			return 0, err
 		}
 
@@ -144,7 +145,7 @@ func AllocateLocalSEID() (uint64, error) {
 
 func InitSmfContext(config *factory.Config) *SMFContext {
 	if config == nil {
-		logger.CtxLog.Errorln("config is nil")
+		logger.CtxLog.Errorw("Config is nil")
 		return nil
 	}
 	// Acquire master SMF config lock, no one should update it in parallel
@@ -154,7 +155,7 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 	smfContext.Lock()
 	defer smfContext.Unlock()
 
-	logger.CtxLog.Infof("smfconfig Info: Version[%s] Description[%s]", config.Info.Version, config.Info.Description)
+	logger.CtxLog.Infow("Configuration loaded", "version", config.Info.Version, "description", config.Info.Description)
 	configuration := config.Configuration
 	if configuration.SmfName != "" {
 		smfContext.Name = configuration.SmfName
@@ -163,9 +164,9 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 	if env := os.Getenv("PFCP_PORT_UPF"); env != "" {
 		if v, err := strconv.Atoi(env); err == nil && v >= 0 && v <= 65535 {
 			DefaultPfcpPort = uint16(v)
-			logger.CtxLog.Infof("using PFCP_PORT_UPF from environment variables: %d", DefaultPfcpPort)
+			logger.CtxLog.Infow("Using PFCP_PORT_UPF from environment variables", "default_pfcp_port", DefaultPfcpPort)
 		} else {
-			logger.CtxLog.Warnf("invalid PFCP_PORT_UPF value %q: %v. Using default value: %d", env, err, DefaultPfcpPort)
+			logger.CtxLog.Warnw("Invalid PFCP_PORT_UPF value. Using default value", "env", env, "error", err, "default_pfcp_port", DefaultPfcpPort)
 		}
 	}
 
@@ -173,9 +174,9 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 
 	sbi := configuration.Sbi
 	localIp := GetLocalIP()
-	logger.CtxLog.Infof("sbi lb - localIp %v", localIp)
+	logger.CtxLog.Infow("Sbi lb - localIp", "local_ip", tossilog.Text(localIp))
 	if sbi == nil {
-		logger.CtxLog.Errorln("configuration needs 'sbi' value")
+		logger.CtxLog.Errorw("Configuration needs 'sbi' value")
 		return nil
 	} else {
 		smfContext.URIScheme = models.UriScheme(sbi.Scheme)
@@ -190,13 +191,13 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 					smfContext.RegisterIPv4 = podIP
 				} else if localIp != "" {
 					smfContext.RegisterIPv4 = localIp
-					logger.CtxLog.Warnln("POD_IP is not set; falling back to local IP for RegisterIPv4", localIp)
+					logger.CtxLog.Warnw("POD_IP is not set; falling back to local IP for RegisterIPv4", "local_ip", tossilog.Text(localIp))
 				} else {
 					smfContext.RegisterIPv4 = factory.SMF_DEFAULT_IPV4
-					logger.CtxLog.Warnln("POD_IP is not set and local IP is unavailable; falling back to default RegisterIPv4", factory.SMF_DEFAULT_IPV4)
+					logger.CtxLog.Warnw("POD_IP is not set and local IP is unavailable; falling back to default RegisterIPv4", "smf_default_ipv4", tossilog.Text(factory.SMF_DEFAULT_IPV4))
 				}
 			}
-			logger.CtxLog.Infoln("sbi lb - smf smfContext.RegisterIPv4", smfContext.RegisterIPv4)
+			logger.CtxLog.Infow("Sbi lb - smf smfContext.RegisterIPv4", "register_i_pv4", tossilog.Text(smfContext.RegisterIPv4))
 		}
 		if sbi.Port != 0 {
 			smfContext.SBIPort = sbi.Port
@@ -213,11 +214,11 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 
 		smfContext.BindingIPv4 = os.Getenv(sbi.BindingIPv4)
 		if smfContext.BindingIPv4 != "" {
-			logger.CtxLog.Infoln("parsing ServerIPv4 address from ENV Variable")
+			logger.CtxLog.Infow("Reading the server IPv4 address from the environment")
 		} else {
 			smfContext.BindingIPv4 = sbi.BindingIPv4
 			if smfContext.BindingIPv4 == "" {
-				logger.CtxLog.Warnln("error parsing ServerIPv4 address as string. Using the 0.0.0.0 address as default")
+				logger.CtxLog.Warnw("Server IPv4 address unreadable: using 0.0.0.0")
 				smfContext.BindingIPv4 = "0.0.0.0"
 			}
 		}
@@ -226,7 +227,7 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 	if configuration.NrfUri != "" {
 		smfContext.NrfUri = configuration.NrfUri
 	} else {
-		logger.CtxLog.Warnln("NRF Uri is empty! Using localhost as NRF IPv4 address")
+		logger.CtxLog.Warnw("No NRF address configured: using localhost")
 		smfContext.NrfUri = fmt.Sprintf("%s://%s:%d", smfContext.URIScheme, "127.0.0.1", 29510)
 	}
 
@@ -236,16 +237,16 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 		}
 		pfcpAddrEnv := os.Getenv(pfcp.Addr)
 		if pfcpAddrEnv != "" {
-			logger.CtxLog.Infoln("parsing PFCP IPv4 address from ENV variable found")
+			logger.CtxLog.Infow("Parsing PFCP IPv4 address from ENV variable found")
 			pfcp.Addr = pfcpAddrEnv
 		}
 		if pfcp.Addr == "" {
-			logger.CtxLog.Warnln("error parsing PFCP IPv4 address as string. Using the 0.0.0.0 address as default")
+			logger.CtxLog.Warnw("Error parsing PFCP IPv4 address as string. Using the 0.0.0.0 address as default")
 			pfcp.Addr = "0.0.0.0"
 		}
 		addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf("%s:%d", pfcp.Addr, pfcp.Port))
 		if err != nil {
-			logger.CtxLog.Errorf("PFCP Parse Addr Fail: %v", err)
+			logger.CtxLog.Errorw("PFCP Parse Addr Fail", "error", err)
 			return nil
 		}
 
@@ -288,7 +289,7 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 
 	smfContext.PCSCFInfo = PCSCFInfo(configuration.PCSCFInfo)
 
-	logger.CtxLog.Infof("SMF Context PCSCF Info: %v", smfContext.PCSCFInfo)
+	logger.CtxLog.Infow("SMF Context PCSCF Info", "pcscf_info", tossilog.Text(smfContext.PCSCFInfo))
 
 	smfContext.PodIp = os.Getenv("POD_IP")
 
@@ -297,17 +298,16 @@ func InitSmfContext(config *factory.Config) *SMFContext {
 
 func InitSMFUERouting(routingConfig *factory.RoutingConfig) {
 	if !smfContext.ULCLSupport {
-		logger.CtxLog.Warnln("ULCL is not enabled, skip initializing UERoutingManager")
+		logger.CtxLog.Warnw("ULCL is not enabled, skip initializing UERoutingManager")
 		return
 	}
 
 	if routingConfig == nil {
-		logger.CtxLog.Errorln("configuration needs the routing config")
+		logger.CtxLog.Errorw("Configuration needs the routing config")
 		return
 	}
 
-	logger.CtxLog.Infof("ue routing config Info: Version[%s] Description[%s]",
-		routingConfig.Info.Version, routingConfig.Info.Description)
+	logger.CtxLog.Infow("Ue routing config Info Description", "version", routingConfig.Info.Version, "description", routingConfig.Info.Description)
 
 	routingManager := NewUERoutingManager()
 
@@ -315,7 +315,7 @@ func InitSMFUERouting(routingConfig *factory.RoutingConfig) {
 		supi := routingInfo.SUPI
 		uePreConfigPaths, err := NewUEPreConfigPaths(supi, routingInfo.PathList)
 		if err != nil {
-			logger.CtxLog.Warnf("failed to initialize pre-config paths for SUPI %s: %v", supi, err)
+			logger.CtxLog.Warnw("Failed to initialize pre-config paths", "supi", supi, "error", err)
 			continue
 		}
 		routingManager.AddPath(supi, uePreConfigPaths)
@@ -356,7 +356,7 @@ func buildSnssaiSmfInfo(sm *nfConfigApi.SessionManagement, staticIpInfo []factor
 	for _, ipdomain := range sm.GetIpDomain() {
 		dnn := ipdomain.DnnName
 		if _, exists := info.DnnInfos[dnn]; exists {
-			logger.CtxLog.Warnf("duplicate DNN %s in IP domain config; overriding", dnn)
+			logger.CtxLog.Warnw("Duplicate DNN in IP domain config; overriding", "dnn", dnn)
 		}
 		dnnInfo := &SnssaiSmfDnnInfo{MTU: uint16(ipdomain.GetMtu())}
 		if ip := net.ParseIP(ipdomain.GetDnsIpv4()); ip != nil {
@@ -365,7 +365,7 @@ func buildSnssaiSmfInfo(sm *nfConfigApi.SessionManagement, staticIpInfo []factor
 		if subnet := ipdomain.GetUeSubnet(); subnet != "" {
 			allocator, err := NewIPAllocator(subnet)
 			if err != nil {
-				logger.CtxLog.Warnf("invalid subnet %s for DNN %s: %v", subnet, dnn, err)
+				logger.CtxLog.Warnw("Invalid subnet", "subnet", subnet, "dnn", dnn, "error", err)
 			} else {
 				dnnInfo.UeIPAllocator = allocator
 				reserveStaticIpsIfNeeded(allocator, staticIpInfo, dnn)
@@ -374,7 +374,7 @@ func buildSnssaiSmfInfo(sm *nfConfigApi.SessionManagement, staticIpInfo []factor
 		info.DnnInfos[dnn] = dnnInfo
 	}
 	if len(info.DnnInfos) == 0 {
-		logger.CtxLog.Warnf("no DNN info available for SNSSAI: %+v", info.Snssai)
+		logger.CtxLog.Warnw("No DNN info available", "slice", tossilog.Text(info.Snssai))
 	}
 
 	return info
@@ -394,9 +394,9 @@ func reserveStaticIpsIfNeeded(allocator *IPAllocator, static []factory.StaticIpI
 func UpdateSmfContext(smContext *SMFContext, newConfig []nfConfigApi.SessionManagement) error {
 	smContext.Lock()
 	defer smContext.Unlock()
-	logger.CtxLog.Infoln("processing config update from polling service")
+	logger.CtxLog.Infow("Processing config update from polling service")
 	if len(newConfig) == 0 {
-		logger.CtxLog.Warnln("received empty session management config, skipping update")
+		logger.CtxLog.Warnw("Received empty session management config, skipping update")
 		smContext.Clear()
 		return nil
 	}
@@ -410,13 +410,13 @@ func UpdateSmfContext(smContext *SMFContext, newConfig []nfConfigApi.SessionMana
 	for _, sm := range newConfig {
 		snssaiInfo := buildSnssaiSmfInfo(&sm, smContext.StaticIpInfo)
 		if len(snssaiInfo.DnnInfos) == 0 {
-			logger.CtxLog.Warnf("DnnInfos is empty for SnssaiSmfInfo config: %+v", sm)
+			logger.CtxLog.Warnw("DnnInfos is empty for SnssaiSmfInfo config", "sm", tossilog.Text(sm))
 			continue
 		}
 		snssaiInfos = append(snssaiInfos, snssaiInfo)
 	}
 	smContext.SnssaiInfos = snssaiInfos
-	logger.CtxLog.Debugf("SMF context updated from dynamic session management config successfully")
+	logger.CtxLog.Debugw("SMF context updated from dynamic session management config successfully")
 	return nil
 }
 
@@ -435,7 +435,7 @@ func (smfCtxt *SMFContext) InitDrsm() error {
 		dbName = factory.SmfConfig.Configuration.SmfDbName
 	}
 
-	logger.CfgLog.Infof("initialising drsm name [%v]", dbName)
+	logger.CfgLog.Infow("Initialising drsm name", "db_name", tossilog.Text(dbName))
 
 	opt := &drsm.Options{ResIdSize: 24, Mode: drsm.ResourceClient}
 	db := drsm.DbInfo{Url: dbUrl, Name: dbName}

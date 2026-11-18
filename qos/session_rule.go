@@ -7,7 +7,7 @@ package qos
 import (
 	"reflect"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/logger"
 )
 
@@ -131,7 +131,7 @@ func CommitSessionRulesUpdate(smCtxtPolData *SmCtxtPolicyData, update *SessRules
 		// Nothing was active and this update names nothing.
 
 	case update.del[active] != nil:
-		logger.CtxLog.Infof("the active session rule %q was deleted by this update; the session has none", active)
+		logger.CtxLog.Infow("The active session rule was deleted by this update; the session has none", "active", active)
 
 		smCtxtPolData.SmCtxtSessionRules.ActiveRule = nil
 		smCtxtPolData.SmCtxtSessionRules.ActiveRuleName = ""
@@ -139,6 +139,6 @@ func CommitSessionRulesUpdate(smCtxtPolData *SmCtxtPolicyData, update *SessRules
 	default:
 		// Debug, not Info: an update that carries session rules without touching the active one is
 		// the ordinary modification, so this would be one line per modification in a deployment.
-		logger.CtxLog.Debugf("keeping the active session rule %q: this update does not touch it", active)
+		logger.CtxLog.Debugw("Keeping the active session rule: this update does not touch it", "active", active)
 	}
 }

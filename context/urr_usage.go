@@ -20,7 +20,7 @@ package context
 import (
 	"sync"
 
-	"github.com/Shiva-Marshall/Tossi-libs/util/mongoapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
 	"github.com/omec-project/smf/logger"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -84,7 +84,7 @@ func setSubUsedBytes(supi string, used uint64) {
 		filter := bson.M{"supi": supi}
 		doc := bson.M{"supi": supi, "usedBytes": int64(used)}
 		if _, err := mongoapi.CommonDBClient.RestfulAPIPost(SubUsageColl, filter, doc); err != nil {
-			logger.PfcpLog.Warnln("subUsage persist error:", err)
+			logger.PfcpLog.Warnw("SubUsage persist error", "error", err)
 		}
 	}
 }
@@ -107,8 +107,7 @@ func CreditSessionUsage(supi string, seid, reportedTotal uint64) {
 	sessionCredited.Store(seid, reportedTotal)
 	used := GetSubUsedBytes(supi) + delta
 	setSubUsedBytes(supi, used)
-	logger.PfcpLog.Infof("URR accounting: supi=%s seid=%d +%d bytes (session cumulative=%d, subscriber total=%d)",
-		supi, seid, delta, reportedTotal, used)
+	logger.PfcpLog.Infow("URR accounting seid + bytes (session cumulative, subscriber total)", "supi", supi, "seid", seid, "delta", delta, "reported_total", reportedTotal, "used", used)
 }
 
 // ClearSessionCredit drops the per-SEID tracking once a session is gone.

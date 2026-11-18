@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"os"
 
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
+	smfContext "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/service"
 	"github.com/urfave/cli/v3"
@@ -29,23 +31,24 @@ var SMF = &service.SMF{}
 func main() {
 	app := &cli.Command{}
 	app.Name = "smf"
-	logger.AppLog.Infoln(app.Name)
+	tossilog.LogStart(logger.AppLog, "SMF")
 	app.Usage = "Session Management Function"
 	app.UsageText = "smf -cfg <smf_config_file.conf> -uerouting <uerouting_config_file.conf>"
 	app.Action = action
 	app.Flags = SMF.GetCliCmd()
 
 	if err := app.Run(context.Background(), os.Args); err != nil {
-		logger.AppLog.Fatalf("SMF run error: %v", err)
+		logger.AppLog.Fatalw("SMF run failed", "error", err)
 	}
 }
 
 func action(ctx context.Context, c *cli.Command) error {
 	if err := SMF.Initialize(c); err != nil {
-		logger.CfgLog.Errorf("%+v", err)
+		logger.CfgLog.Errorw("Action failed", "error", err)
 		return fmt.Errorf("failed to initialize")
 	}
 
+	tossilog.StartStatus(logger.AppLog, "SMF", smfContext.StatusNumbers)
 	SMF.Start()
 
 	return nil

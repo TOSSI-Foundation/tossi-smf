@@ -11,14 +11,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"io"
 	"net/http"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/omec-project/smf/consumer"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
@@ -106,7 +107,7 @@ func HandlePduSessionContextReplacement(smCtxtRef string) error {
 	smCtxt := smf_context.GetSMContext(smCtxtRef)
 
 	if smCtxt != nil {
-		smCtxt.SubPduSessLog.Warn("PDUSessionSMContextCreate, old context exist, purging")
+		smCtxt.SubPduSessLog.Warnw("PDU session setup: an old context exists for this session, purging it")
 		smCtxt.SMLock.Lock()
 
 		smCtxt.LocalPurged = true
@@ -142,20 +143,20 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	response.SetJsonData(*models.NewSmContextCreatedData())
 
 	// Check has PDU Session Establishment Request
-	logger.PduSessLog.Errorf("PDUSessionSMContextCreate, request: %+v", request)
+	logger.PduSessLog.Errorw("PDU session request from the AMF", "request", request)
 	if !request.HasBinaryDataN1SmMessage() {
-		smContext.SubPduSessLog.Errorln("PDUSessionSMContextCreate, missing N1 SM message payload")
+		smContext.SubPduSessLog.Errorw("PDU session setup: missing N1 SM message payload")
 		txn.Rsp = formContextCreateErrRsp(http.StatusForbidden, smferrors.N1SmError)
 		return fmt.Errorf("MissingN1SmMessage")
 	}
 	m := nas.NewMessage()
 	fileBytes, err := io.ReadAll(request.GetBinaryDataN1SmMessage())
 	if err != nil {
-		smContext.SubPduSessLog.Errorf("failed to read file: %v", err)
+		smContext.SubPduSessLog.Errorw("Failed to read file", "error", err)
 	}
 	if err := m.GsmMessageDecode(&fileBytes); err != nil ||
 		m.GsmHeader.GetMessageType() != nas.MsgTypePDUSessionEstablishmentRequest {
-		logger.PduSessLog.Errorln("PDUSessionSMContextCreate, GsmMessageDecode Error:", err)
+		logger.PduSessLog.Errorw("PDU session setup: GsmMessageDecode Error", "error", err)
 
 		txn.Rsp = formContextCreateErrRsp(http.StatusForbidden, smferrors.N1SmError)
 		return fmt.Errorf("GsmMsgDecodeError")
@@ -172,10 +173,12 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 
 	// Create SM context
 	// smContext := smf_context.NewSMContext(createData.Supi, createData.PduSessionId)
-	smContext.SubPduSessLog.Debugln("PDUSessionSMContextCreate, SM context created")
+	smContext.SubPduSessLog.Debugw("PDU session setup: SM context created")
 	// smContext.ChangeState(smf_context.SmStateActivePending)
-	smContext.SubCtxLog.Debugln("PDUSessionSMContextCreate, SMContextState change state:", smContext.SMContextState.String())
+	smContext.SubCtxLog.Debugw("PDU session setup: SMContextState change state", "sm_context_state", smContext.SMContextState.String())
 	smContext.SetCreateData(createData)
+	smContext.SubPduSessLog.Infow("PDU session requested", smContext.LogFacts("access", smContext.AnType,
+		"rat", smContext.RatType, "amf", smContext.ServingNfId)...)
 	smContext.SmStatusNotifyUri = createData.GetSmContextStatusUri()
 
 	smContext.SMLock.Lock()
@@ -184,34 +187,32 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	// DNN Information from config
 	smContext.DNNInfo = smf_context.RetrieveDnnInformation(createData.GetSNssai(), createData.GetDnn())
 	if smContext.DNNInfo == nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, S-NSSAI[sst: %d, sd: %s] DNN[%s] not matched DNN Config",
-			createData.SNssai.Sst, createData.SNssai.Sd, createData.Dnn)
+		smContext.SubPduSessLog.Errorw("PDU session setup: S-NSSAI[sst] DNN not matched DNN Config", "sst", createData.SNssai.Sst, "sd", createData.SNssai.Sd, "dnn", createData.Dnn)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("DnnNotSupported")
 		return fmt.Errorf("SnssaiError")
 	}
 
 	// Query UDM
 	if problemDetails, err := consumer.SendNFDiscoveryUDM(); err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, send NF Discovery Serving UDM Error[%+v]", err)
+		smContext.SubPduSessLog.Errorw("PDU session setup: send NF Discovery Serving UDM failed", "error", err)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("UDMDiscoveryFailure")
 		return fmt.Errorf("UdmError")
 	} else if problemDetails != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, send NF Discovery Serving UDM Problem[%+v]", problemDetails)
+		smContext.SubPduSessLog.Errorw("PDU session setup: send NF Discovery Serving UDM Problem", "problem_details", tossilog.Text(problemDetails))
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("UDMDiscoveryFailure")
 		return fmt.Errorf("UdmError")
 	} else {
-		smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate, send NF Discovery Serving UDM Successful")
+		smContext.SubPduSessLog.Infow("UDM found for the session", smContext.LogFacts()...)
 	}
 
 	// IP Allocation
 	if ip, err := smContext.DNNInfo.UeIPAllocator.Allocate(smContext.Supi); err != nil {
-		smContext.SubPduSessLog.Errorln("PDUSessionSMContextCreate, failed allocate IP address: ", err)
+		smContext.SubPduSessLog.Errorw("PDU session setup: failed allocate IP address", "error", err)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("IpAllocError")
 		return fmt.Errorf("IpAllocError")
 	} else {
 		smContext.PDUAddress = &smf_context.UeIpAddr{Ip: ip, UpfProvided: false}
-		smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate, IP alloc success IP[%s]",
-			smContext.PDUAddress.Ip.String())
+		smContext.SubPduSessLog.Infow("UE address allocated", smContext.LogFacts()...)
 	}
 
 	// UDM-Fetch Subscription Data based on servingnetwork.plmn and dnn, snssai
@@ -219,7 +220,7 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	if createData.ServingNetwork.HasNid() {
 		*smPlmnID = createData.GetServingNetwork()
 	} else {
-		smContext.SubPduSessLog.Warnln("ServingNetwork not received from AMF, so taking from guami")
+		smContext.SubPduSessLog.Warnw("No serving network from the AMF: taken from the GUAMI")
 		*smPlmnID = createData.Guami.GetPlmnId()
 	}
 	smfSelf := smf_context.SMF_Self()
@@ -237,7 +238,7 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 		if rsp != nil && rsp.StatusCode == http.StatusOK {
 			rawBody, bodyErr := io.ReadAll(rsp.Body)
 			if bodyErr != nil {
-				smContext.SubPduSessLog.Warnln(bodyErr)
+				smContext.SubPduSessLog.Warnw("PDU session SM context create failed", "error", bodyErr)
 			} else {
 				rsp.Body = io.NopCloser(bytes.NewBuffer(rawBody))
 				var individualSmSubsData []models.SessionManagementSubscriptionData
@@ -246,31 +247,31 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 					sessSubData = &fallbackResponse
 					err = nil
 				} else {
-					smContext.SubPduSessLog.Warnln(unmarshalErr)
+					smContext.SubPduSessLog.Warnw("PDU session SM context create failed", "error", unmarshalErr)
 				}
 			}
 		}
 		if err == nil {
 			defer func() {
 				if rspCloseErr := rsp.Body.Close(); rspCloseErr != nil {
-					smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, GetSmData response body cannot close: %+v", rspCloseErr)
+					smContext.SubPduSessLog.Errorw("PDU session setup: GetSmData response body cannot close", "error", rspCloseErr)
 				}
 			}()
 			metrics.IncrementSvcUdmMsgStats(smfSelf.NfInstanceID, string(svcmsgtypes.SmSubscriptionDataRetrieval), "In", http.StatusText(rsp.StatusCode), "")
 			slice := *sessSubData.ArrayOfSessionManagementSubscriptionData
 			dnnConf := *slice[0].DnnConfigurations
 			smContext.DnnConfiguration = dnnConf[smContext.Dnn]
-			smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate, subscription data retrieved from UDM")
+			smContext.SubPduSessLog.Infow("Session subscription received from the UDM", smContext.LogFacts()...)
 		} else {
 			metrics.IncrementSvcUdmMsgStats(smfSelf.NfInstanceID, string(svcmsgtypes.SmSubscriptionDataRetrieval), "In", http.StatusText(rsp.StatusCode), err.Error())
-			smContext.SubPduSessLog.Errorln("PDUSessionSMContextCreate, get SessionManagementSubscriptionData error: ", err)
+			smContext.SubPduSessLog.Errorw("PDU session setup: get SessionManagementSubscriptionData error", "error", err)
 			txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("SubscriptionDataFetchError")
 			return fmt.Errorf("SubscriptionError")
 		}
 	} else {
 		defer func() {
 			if rspCloseErr := rsp.Body.Close(); rspCloseErr != nil {
-				smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, GetSmData response body cannot close: %+v", rspCloseErr)
+				smContext.SubPduSessLog.Errorw("PDU session setup: GetSmData response body cannot close", "error", rspCloseErr)
 			}
 		}()
 		if sessSubData != nil {
@@ -278,10 +279,10 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 			slice := *sessSubData.ArrayOfSessionManagementSubscriptionData
 			dnnConf := *slice[0].DnnConfigurations
 			smContext.DnnConfiguration = dnnConf[smContext.Dnn]
-			smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate, subscription data retrieved from UDM")
+			smContext.SubPduSessLog.Infow("Session subscription received from the UDM", smContext.LogFacts()...)
 		} else {
 			metrics.IncrementSvcUdmMsgStats(smfSelf.NfInstanceID, string(svcmsgtypes.SmSubscriptionDataRetrieval), "In", http.StatusText(rsp.StatusCode), "NilSubscriptionData")
-			smContext.SubPduSessLog.Errorln("PDUSessionSMContextCreate, SessionManagementSubscriptionData from UDM is nil")
+			smContext.SubPduSessLog.Errorw("PDU session setup: SessionManagementSubscriptionData from UDM is nil")
 			txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("SubscriptionDataLenError")
 			return fmt.Errorf("NoSubscriptionError")
 		}
@@ -290,48 +291,46 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	// Decode UE content(PCO)
 	establishmentRequest := m.PDUSessionEstablishmentRequest
 	if err := smContext.HandlePDUSessionEstablishmentRequest(establishmentRequest); err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, invalid PDU session establishment request: %v", err)
+		smContext.SubPduSessLog.Errorw("PDU session setup: invalid PDU session establishment request", "error", err)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("PDUSessionTypeIPv4OnlyAllowed")
 		return fmt.Errorf("invalid PDU session establishment request: %w", err)
 	}
 
 	if smContext.SelectedPDUSessionType == nasMessage.PDUSessionTypeUnstructured {
-		smContext.SubPduSessLog.Errorf("Unstructured PDU Session Not Supported")
+		smContext.SubPduSessLog.Errorw("Unstructured PDU Session Not Supported")
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("PDUSessionTypeIPv4OnlyAllowed")
 		return fmt.Errorf("unstructured PDU Session not supported")
 	}
 
 	if err := smContext.PCFSelection(); err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, send NF Discovery Serving PCF Error[%v]", err)
+		smContext.SubPduSessLog.Errorw("PDU session setup: send NF Discovery Serving PCF failed", "error", err)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("PCFDiscoveryFailure")
 		return fmt.Errorf("PcfError")
 	}
-	smContext.SubPduSessLog.Debugln("PDUSessionSMContextCreate, send NF Discovery Serving PCF success")
+	smContext.SubPduSessLog.Infow("PCF found for the session", smContext.LogFacts()...)
 
 	// PCF Policy Association
 	var smPolicyDecision *models.SmPolicyDecision
 	metrics.IncrementSvcPcfMsgStats(smfSelf.NfInstanceID, string(svcmsgtypes.SmPolicyAssociationCreate), "Out", "", "")
 	if smPolicyDecisionRsp, httpStatus, err := consumer.SendSMPolicyAssociationCreate(smContext); err != nil {
 		metrics.IncrementSvcPcfMsgStats(smfSelf.NfInstanceID, string(svcmsgtypes.SmPolicyAssociationCreate), "In", http.StatusText(httpStatus), err.Error())
-		smContext.SubPduSessLog.Errorln("PDUSessionSMContextCreate, SMPolicyAssociationCreate error: ", err)
+		smContext.SubPduSessLog.Errorw("PDU session setup: SMPolicyAssociationCreate error", "error", err)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("PCFPolicyCreateFailure")
 		return fmt.Errorf("PcfAssoError")
 	} else if httpStatus != http.StatusCreated {
 		metrics.IncrementSvcPcfMsgStats(smfSelf.NfInstanceID, string(svcmsgtypes.SmPolicyAssociationCreate), "In", http.StatusText(httpStatus), "error")
-		smContext.SubPduSessLog.Errorln("PDUSessionSMContextCreate, SMPolicyAssociationCreate http status: ", http.StatusText(httpStatus))
+		smContext.SubPduSessLog.Errorw("PDU session setup: SMPolicyAssociationCreate http status", "http", tossilog.Text(http.StatusText(httpStatus)))
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("PCFPolicyCreateFailure")
 		return fmt.Errorf("PcfAssoError")
 	} else {
-		smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate, Policy association create success")
+		smContext.SubPduSessLog.Infow("Session policy received from the PCF", smContext.LogFacts()...)
 		smPolicyDecision = smPolicyDecisionRsp
 
 		// smPolicyDecision = qos.TestMakeSamplePolicyDecision()
 		// Derive QoS change(compare existing vs received Policy Decision)
-		smContext.SubQosLog.Debugf("PDUSessionSMContextCreate, received SM policy data: %v",
-			qos.SmPolicyDecisionString(smPolicyDecision))
+		smContext.SubQosLog.Debugw("PDU session setup: received SM policy data", "qos", tossilog.Lazy(qos.SmPolicyDecisionString(smPolicyDecision)))
 		policyUpdates := qos.BuildSmPolicyUpdate(&smContext.SmPolicyData, smPolicyDecision)
-		smContext.SubQosLog.Debugf("PDUSessionSMContextCreate, generated SM policy update: %v",
-			policyUpdates)
+		smContext.SubQosLog.Debugw("PDU session setup: generated SM policy update", "policy_updates", tossilog.Lazy(policyUpdates))
 		smContext.SmPolicyUpdates = append(smContext.SmPolicyUpdates, policyUpdates)
 	}
 
@@ -347,18 +346,18 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	}
 
 	if smfSelf.ULCLSupport && smfSelf.UeRoutingManager != nil && smfSelf.UeRoutingManager.HasPath(createData.GetSupi()) {
-		smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate: SUPI[%s] has pre-configured route", createData.Supi)
+		smContext.SubPduSessLog.Infow("User-plane path: a pre-configured route for this UE", smContext.LogFacts()...)
 		uePreConfigPaths := smfSelf.UeRoutingManager.GetPath(createData.GetSupi())
 		smContext.Tunnel.DataPathPool = uePreConfigPaths.DataPathPool
 		smContext.Tunnel.PathIDGenerator = uePreConfigPaths.PathIDGenerator
 		defaultPath = smContext.Tunnel.DataPathPool.GetDefaultPath()
 		if defaultPath == nil {
-			smContext.SubPduSessLog.Warnf("no default path found for SUPI[%s]", createData.Supi)
+			smContext.SubPduSessLog.Warnw("No default user-plane path for this UE", "supi", createData.Supi)
 		} else if err := ensureDataPathUpfAssociated(defaultPath); err != nil {
 			// Refused for the same reason as the activation below: a session whose user plane was
 			// never associated has nothing to accept with, and carrying on builds an accept for a
 			// path that does not exist. The branch beside this one has always refused here.
-			smContext.SubPduSessLog.Errorf("ensureDataPathUpfAssociated error for SUPI[%s]: %v", createData.Supi, err)
+			smContext.SubPduSessLog.Errorw("EnsureDataPathUpfAssociated failed", "supi", createData.Supi, "error", err)
 			txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("UPFDataPathError")
 
 			return fmt.Errorf("DataPathError")
@@ -368,7 +367,7 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 			// nothing to accept with: the establishment accept that follows reads the active
 			// session rule for the Session-AMBR, and the same absence that stopped the build stops
 			// that too -- one step later, as a panic, in a builder that cannot say what went wrong.
-			smContext.SubPduSessLog.Errorf("ActivateTunnelAndPDR error for SUPI[%s]: %v", createData.Supi, err)
+			smContext.SubPduSessLog.Errorw("ActivateTunnelAndPDR failed", "supi", createData.Supi, "error", err)
 			txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("UPFDataPathError")
 
 			return fmt.Errorf("DataPathError")
@@ -377,19 +376,19 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	} else {
 		// UE has no pre-config path.
 		// Use default route
-		smContext.SubPduSessLog.Debugf("PDUSessionSMContextCreate, no pre-config route")
+		smContext.SubPduSessLog.Infow("User-plane path: chosen by UPF selection (no pre-configured route)", smContext.LogFacts()...)
 		defaultUPPath := smf_context.GetUserPlaneInformation().GetDefaultUserPlanePathByDNN(upfSelectionParams)
 		defaultPath = smf_context.GenerateDataPath(defaultUPPath)
 		if defaultPath != nil {
 			defaultPath.IsDefaultPath = true
 			smContext.Tunnel.AddDataPath(defaultPath)
 			if err := ensureDataPathUpfAssociated(defaultPath); err != nil {
-				smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, UPF association recovery failed: %v", err)
+				smContext.SubPduSessLog.Errorw("PDU session setup: UPF association recovery failed", "error", err)
 				txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("UPFDataPathError")
 				return fmt.Errorf("DataPathError")
 			}
 			if err := defaultPath.ActivateTunnelAndPDR(smContext, 255); err != nil {
-				smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, data path error: %v", err.Error())
+				smContext.SubPduSessLog.Errorw("PDU session setup: data path failed", "error", err)
 				txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("UPFDataPathError")
 				return fmt.Errorf("DataPathError")
 			}
@@ -398,8 +397,8 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 
 	if defaultPath == nil {
 		smContext.ChangeState(smf_context.SmStateInit)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextCreate, SMContextState Change State:", smContext.SMContextState.String())
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, data path not found for selection param %v", upfSelectionParams.String())
+		smContext.SubCtxLog.Debugw("PDU session setup: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
+		smContext.SubPduSessLog.Errorw("PDU session setup: data path not found for selection param", "upf_selection_params", upfSelectionParams.String())
 
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("InsufficientResourceSliceDnn")
 		return fmt.Errorf("InsufficientResourceSliceDnn")
@@ -407,15 +406,15 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 
 	// AMF Selection for SMF -> AMF communication
 	if problemDetails, err := consumer.SendNFDiscoveryServingAMF(smContext); err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextCreate, send NF Discovery Serving AMF Error[%v]", err)
+		smContext.SubPduSessLog.Errorw("PDU session setup: send NF Discovery Serving AMF failed", "error", err)
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("AMFDiscoveryFailure")
 		return fmt.Errorf("AmfError")
 	} else if problemDetails != nil {
-		smContext.SubPduSessLog.Warnf("PDUSessionSMContextCreate, send NF Discovery Serving AMF Problem[%+v]", problemDetails)
+		smContext.SubPduSessLog.Warnw("PDU session setup: send NF Discovery Serving AMF Problem", "problem_details", tossilog.Text(problemDetails))
 		txn.Rsp = smContext.GeneratePDUSessionEstablishmentReject("AMFDiscoveryFailure")
 		return fmt.Errorf("AmfError")
 	} else {
-		smContext.SubPduSessLog.Debugln("PDUSessionSMContextCreate, Send NF Discovery Serving AMF success")
+		smContext.SubPduSessLog.Infow("AMF found for the session", smContext.LogFacts()...)
 	}
 
 	smContext.RebuildCommunicationClient()
@@ -429,7 +428,7 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 		Body:   response,
 	}
 
-	smContext.SubPduSessLog.Infof("PDUSessionSMContextCreate, PDU session context create success ")
+	smContext.SubPduSessLog.Infow("PDU session context created", smContext.LogFacts()...)
 
 	return nil
 	// TODO: UECM registration
@@ -439,7 +438,7 @@ func HandlePDUSessionSMContextUpdate(eventData interface{}) error {
 	txn := eventData.(*transaction.Transaction)
 	smContext := txn.Ctxt.(*smf_context.SMContext)
 
-	smContext.SubPduSessLog.Debugf("PDUSessionSMContextUpdate, update received")
+	smContext.SubPduSessLog.Debugw("PDU session update: update received")
 	smContext.SMLock.Lock()
 	defer smContext.SMLock.Unlock()
 
@@ -484,23 +483,23 @@ func HandlePDUSessionSMContextUpdate(eventData interface{}) error {
 	switch smContext.SMContextState {
 	case smf_context.SmStatePfcpModify:
 
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, ctxt in PFCP Modification State")
+		smContext.SubCtxLog.Debugw("PDU session update: ctxt in PFCP Modification State")
 		var err error
 
 		// Initiate PFCP Delete
 		if pfcpAction.sendPfcpDelete {
-			smContext.SubPduSessLog.Infoln("PDUSessionSMContextUpdate, send PFCP Deletion")
+			smContext.SubPduSessLog.Infow("PDU session update: asking the UPF to delete the PFCP session")
 			smContext.ChangeState(smf_context.SmStatePfcpRelease)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 
 			// Initiate PFCP Release
 			if err = SendPfcpSessionReleaseReq(smContext); err != nil {
-				smContext.SubCtxLog.Errorf("pfcp session release error: %v ", err.Error())
+				smContext.SubCtxLog.Errorw("Pfcp session release failed", "error", err)
 			}
 
 			// Change state to InactivePending
 			smContext.ChangeState(smf_context.SmStateInActivePending)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 
 			// Update response to success
 			httpResponse = &httpwrapper.Response{
@@ -509,13 +508,13 @@ func HandlePDUSessionSMContextUpdate(eventData interface{}) error {
 			}
 		} else if pfcpAction.sendPfcpModify {
 			smContext.ChangeState(smf_context.SmStatePfcpModify)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
-			smContext.SubPduSessLog.Infof("PDUSessionSMContextUpdate, send PFCP Modification")
+			smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
+			smContext.SubPduSessLog.Infow("PDU session update: asking the UPF to modify the PFCP session")
 
 			// Initiate PFCP Modify
 			if err = SendPfcpSessionModifyReq(smContext, pfcpParam); err != nil {
 				// Modify failure
-				smContext.SubCtxLog.Errorf("pfcp session modify error: %v ", err.Error())
+				smContext.SubCtxLog.Errorw("Pfcp session modify failed", "error", err)
 
 				// Form Modify err rsp
 				httpResponse = makePduCtxtModifyErrRsp(smContext, err.Error())
@@ -528,7 +527,7 @@ func HandlePDUSessionSMContextUpdate(eventData interface{}) error {
 
 						//Change state to InactivePending
 						smContext.ChangeState(smf_context.SmStateInActivePending)
-						smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+						smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 				*/
 			} else {
 				// Modify Success
@@ -538,14 +537,14 @@ func HandlePDUSessionSMContextUpdate(eventData interface{}) error {
 				}
 
 				smContext.ChangeState(smf_context.SmStateActive)
-				smContext.SubCtxLog.Debugln("SMContextState Change State:", smContext.SMContextState.String())
+				smContext.SubCtxLog.Debugw("SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 			}
 		}
 
 	case smf_context.SmStateModify:
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, ctxt in Modification Pending")
+		smContext.SubCtxLog.Debugw("PDU session update: ctxt in Modification Pending")
 		smContext.ChangeState(smf_context.SmStateActive)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		httpResponse = &httpwrapper.Response{
 			Status: http.StatusOK,
 			Body:   response,
@@ -554,13 +553,13 @@ func HandlePDUSessionSMContextUpdate(eventData interface{}) error {
 		// SmStateRelease here means the N1 PDUSessionReleaseComplete handler or the N2
 		// duplicate-session-ID handler above already removed the context
 		// (RemoveSMContextLocked); the AMF still gets its 200 OK for this request.
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, ctxt in SmStateInit, SmStateInActivePending, SmStateRelease")
+		smContext.SubCtxLog.Debugw("PDU session update: ctxt in SmStateInit, SmStateInActivePending, SmStateRelease")
 		httpResponse = &httpwrapper.Response{
 			Status: http.StatusOK,
 			Body:   response,
 		}
 	default:
-		smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SM Context State [%s] shouldn't be here\n", smContext.SMContextState)
+		smContext.SubPduSessLog.Warnw("PDU session update in an unexpected state", "state", smContext.SMContextState)
 		httpResponse = &httpwrapper.Response{
 			Status: http.StatusOK,
 			Body:   response,
@@ -576,20 +575,20 @@ func makePduCtxtModifyErrRsp(smContext *smf_context.SMContext, errStr string) *h
 	var n1buf, n2buf []byte
 	var err error
 	if n1buf, err = smf_context.BuildGSMPDUSessionReleaseCommand(smContext); err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build GSM PDUSessionReleaseCommand failed: %+v", err)
+		smContext.SubPduSessLog.Errorw("PDU session update: build GSM PDUSessionReleaseCommand failed", "error", err)
 	}
 
 	if n2buf, err = smf_context.BuildPDUSessionResourceReleaseCommandTransfer(smContext); err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build PDUSessionResourceReleaseCommandTransfer failed: %+v", err)
+		smContext.SubPduSessLog.Errorw("PDU session update: build PDUSessionResourceReleaseCommandTransfer failed", "error", err)
 	}
 
 	tmpFile, err := util.CreatePayloadTempFile(n1buf)
 	if err != nil {
-		smContext.SubPduSessLog.Errorln(err)
+		smContext.SubPduSessLog.Errorw("Make PDU ctxt modify err rsp failed", "error", err)
 	}
 	tmpFile1, err1 := util.CreatePayloadTempFile(n2buf)
 	if err1 != nil {
-		smContext.SubPduSessLog.Errorln(err1)
+		smContext.SubPduSessLog.Errorw("Make PDU ctxt modify err rsp failed", "error", err1)
 	}
 	jsonData := models.NewSmContextUpdateError(problemDetail)
 	responseBody := models.NewUpdateSmContext400Response()
@@ -618,16 +617,16 @@ func makePduCtxtModifyErrRsp(smContext *smf_context.SMContext, errStr string) *h
 
 		switch PFCPResponseStatus {
 		case smf_context.SessionReleaseSuccess:
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, PFCP SessionReleaseSuccess")
+			smContext.SubCtxLog.Debugw("PDU session release: PFCP SessionReleaseSuccess")
 			smContext.ChangeState(smf_context.SmStateInActivePending)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session release: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		//TODO: i will uncomment this
 		//case smf_context.SessionReleaseTimeout:
 		//	fallthrough
 		case smf_context.SessionReleaseFailed:
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, PFCP SessionReleaseFailed")
+			smContext.SubCtxLog.Debugw("PDU session release: PFCP SessionReleaseFailed")
 			smContext.ChangeState(smf_context.SmStateInActivePending)
-			smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease,  SMContextState Change State:", smContext.SMContextState.String())
+			smContext.SubCtxLog.Debugw("PDU session release: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		}
 
 		smf_context.RemoveSMContext(smContext.Ref)
@@ -641,31 +640,32 @@ func HandlePDUSessionSMContextRelease(eventData interface{}) error {
 	smContext.SMLock.Lock()
 	defer smContext.SMLock.Unlock()
 
-	smContext.SubPduSessLog.Infof("PDUSessionSMContextRelease, PDU Session SMContext Release received")
+	smContext.SubPduSessLog.Infow("PDU session release: PDU Session SMContext Release received")
 
 	// Send Policy delete
 	metrics.IncrementSvcPcfMsgStats(smf_context.SMF_Self().NfInstanceID, string(svcmsgtypes.SmPolicyAssociationDelete), "Out", "", "")
 	if httpStatus, err := consumer.SendSMPolicyAssociationDelete(smContext, &body); err != nil {
 		metrics.IncrementSvcPcfMsgStats(smf_context.SMF_Self().NfInstanceID, string(svcmsgtypes.SmPolicyAssociationDelete), "In", http.StatusText(httpStatus), err.Error())
-		smContext.SubCtxLog.Errorf("PDUSessionSMContextRelease, SM policy delete error [%v] ", err.Error())
+		smContext.SubCtxLog.Errorw("PDU session release: SM policy delete failed", "error", err)
 	} else {
 		metrics.IncrementSvcPcfMsgStats(smf_context.SMF_Self().NfInstanceID, string(svcmsgtypes.SmPolicyAssociationDelete), "In", http.StatusText(httpStatus), "")
-		smContext.SubCtxLog.Infof("PDUSessionSMContextRelease, SM policy delete success with http status [%v] ", httpStatus)
+		smContext.SubCtxLog.Infow("PDU session release: SM policy delete success with http status", "status", tossilog.Text(httpStatus))
 	}
 
 	// Release UE IP-Address
 	err := smContext.ReleaseUeIpAddr()
 	if err != nil {
-		smContext.SubPduSessLog.Errorf("PDUSessionSMContextRelease, release UE IP address failed: %v", err)
+		smContext.SubPduSessLog.Errorw("PDU session release: release UE IP address failed", "error", err)
 	}
 
 	// Initiate PFCP release
 	smContext.ChangeState(smf_context.SmStatePfcpRelease)
-	smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, SMContextState Change State:", smContext.SMContextState.String())
+	smContext.SubCtxLog.Debugw("PDU session release: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 
 	var httpResponse *httpwrapper.Response
 
 	// Release User-plane
+	drainPfcpResponse(smContext)
 	if ok := releaseTunnel(smContext); !ok {
 		// already released
 		httpResponse = &httpwrapper.Response{
@@ -680,20 +680,20 @@ func HandlePDUSessionSMContextRelease(eventData interface{}) error {
 		return nil
 	}
 
-	PFCPResponseStatus := <-smContext.SBIPFCPCommunicationChan
+	PFCPResponseStatus := awaitPfcpResponse(smContext, smf_context.SessionReleaseTimeout)
 
 	switch PFCPResponseStatus {
 	case smf_context.SessionReleaseSuccess:
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, PFCP SessionReleaseSuccess")
+		smContext.SubCtxLog.Debugw("PDU session release: PFCP SessionReleaseSuccess")
 		smContext.ChangeState(smf_context.SmStatePfcpRelease)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session release: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		httpResponse = &httpwrapper.Response{
 			Status: http.StatusNoContent,
 			Body:   nil,
 		}
 
 	case smf_context.SessionReleaseTimeout:
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, PFCP SessionReleaseTimeout")
+		smContext.SubCtxLog.Debugw("PDU session release: PFCP SessionReleaseTimeout")
 		smContext.ChangeState(smf_context.SmStateActive)
 		httpResponse = &httpwrapper.Response{
 			Status: int(http.StatusInternalServerError),
@@ -702,22 +702,22 @@ func HandlePDUSessionSMContextRelease(eventData interface{}) error {
 	case smf_context.SessionReleaseFailed:
 		// Update SmContext Request(N1 PDU Session Release Request)
 		// Send PDU Session Release Reject
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, PFCP SessionReleaseFailed")
+		smContext.SubCtxLog.Debugw("PDU session release: PFCP SessionReleaseFailed")
 		problemDetail := smferrors.NewExtProblemDetailsSystemFailure()
 		httpResponse = &httpwrapper.Response{
 			Status: int(problemDetail.GetStatus()),
 		}
 		smContext.ChangeState(smf_context.SmStateActive)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session release: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		jsonData := models.NewSmContextUpdateError(problemDetail)
 		errResponse := models.NewUpdateSmContext400Response()
 		errResponse.SetJsonData(*jsonData)
 		if buf, err := smf_context.BuildGSMPDUSessionReleaseReject(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextRelease, build GSM PDUSessionReleaseReject failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session release: build GSM PDUSessionReleaseReject failed", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(buf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("PDU session SM context release failed", "error", err)
 			} else {
 				errResponse.SetBinaryDataN1SmMessage(tmpFile)
 			}
@@ -730,24 +730,24 @@ func HandlePDUSessionSMContextRelease(eventData interface{}) error {
 		}
 		httpResponse.Body = errResponse
 	default:
-		smContext.SubCtxLog.Warnf("PDUSessionSMContextRelease, The state shouldn't be [%s]", PFCPResponseStatus)
+		smContext.SubCtxLog.Warnw("PDU session release: The state shouldn't be", "pfcp_response_status", PFCPResponseStatus)
 
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, in case Unknown")
+		smContext.SubCtxLog.Debugw("PDU session release: in case Unknown")
 		problemDetail := smferrors.NewExtProblemDetailsSystemFailure()
 		httpResponse = &httpwrapper.Response{
 			Status: int(problemDetail.GetStatus()),
 		}
 		smContext.ChangeState(smf_context.SmStateActive)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextRelease, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session release: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		jsonData := models.NewSmContextUpdateError(problemDetail)
 		errResponse := models.NewUpdateSmContext400Response()
 		errResponse.SetJsonData(*jsonData)
 		if buf, err := smf_context.BuildGSMPDUSessionReleaseReject(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextRelease, build GSM PDUSessionReleaseReject failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session release: build GSM PDUSessionReleaseReject failed", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(buf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("PDU session SM context release failed", "error", err)
 			} else {
 				errResponse.SetBinaryDataN1SmMessage(tmpFile)
 			}
@@ -773,7 +773,7 @@ func HandlePDUSessionSMContextRelease(eventData interface{}) error {
 
 func releaseTunnel(smContext *smf_context.SMContext) bool {
 	if smContext.Tunnel == nil {
-		smContext.SubPduSessLog.Warnln("releaseTunnel, pfcp tunnel already released")
+		smContext.SubPduSessLog.Warnw("ReleaseTunnel, pfcp tunnel already released")
 		return false
 	}
 	deletedPFCPNode := make(map[string]bool)
@@ -783,13 +783,13 @@ func releaseTunnel(smContext *smf_context.SMContext) bool {
 		for curDataPathNode := dataPath.FirstDPNode; curDataPathNode != nil; curDataPathNode = curDataPathNode.Next() {
 			curUPFID, err := curDataPathNode.GetUPFID()
 			if err != nil {
-				smContext.SubPduSessLog.Error(err)
+				smContext.SubPduSessLog.Errorw("Release tunnel failed", "error", err)
 				continue
 			}
 			if _, exist := deletedPFCPNode[curUPFID]; !exist {
 				err := pfcp_message.SendPfcpSessionDeletionRequest(curDataPathNode.UPF.NodeID, smContext, curDataPathNode.UPF.Port)
 				if err != nil {
-					smContext.SubPduSessLog.Errorf("releaseTunnel, send PFCP session deletion request failed: %v", err)
+					smContext.SubPduSessLog.Errorw("ReleaseTunnel, send PFCP session deletion request failed", "error", err)
 				}
 				deletedPFCPNode[curUPFID] = true
 				smContext.PendingUPF[curDataPathNode.GetNodeIP()] = true
@@ -826,11 +826,11 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 
 	if success {
 		if smNasBuf, err := smf_context.BuildGSMPDUSessionEstablishmentAccept(smContext); err != nil {
-			logger.PduSessLog.Errorf("build GSM PDUSessionEstablishmentAccept failed: %s", err)
+			logger.PduSessLog.Errorw("Build GSM PDUSessionEstablishmentAccept failed", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(smNasBuf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("Send PDU sess N1N2 transfer failed", "error", err)
 			} else {
 				n1n2Request.SetBinaryDataN1Message(tmpFile)
 				jsonData := n1n2Request.GetJsonData()
@@ -840,11 +840,11 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 		}
 
 		if n2Pdu, err := smf_context.BuildPDUSessionResourceSetupRequestTransfer(smContext); err != nil {
-			logger.PduSessLog.Errorf("build PDUSessionResourceSetupRequestTransfer failed: %s", err)
+			logger.PduSessLog.Errorw("Build PDUSessionResourceSetupRequestTransfer failed", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(n2Pdu)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("Send PDU sess N1N2 transfer failed", "error", err)
 			} else {
 				n1n2Request.SetBinaryDataN2Information(tmpFile)
 				jsonData := n1n2Request.GetJsonData()
@@ -855,11 +855,11 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 	} else {
 		if smNasBuf, err := smf_context.BuildGSMPDUSessionEstablishmentReject(smContext,
 			nasMessage.Cause5GSMRequestRejectedUnspecified); err != nil {
-			logger.PduSessLog.Errorf("build GSM PDUSessionEstablishmentReject failed: %s", err)
+			logger.PduSessLog.Errorw("Build GSM PDUSessionEstablishmentReject failed", "error", err)
 		} else {
 			tmpFile, err := util.CreatePayloadTempFile(smNasBuf)
 			if err != nil {
-				smContext.SubPduSessLog.Errorln(err)
+				smContext.SubPduSessLog.Errorw("Send PDU sess N1N2 transfer failed", "error", err)
 			} else {
 				n1n2Request.SetBinaryDataN1Message(tmpFile)
 				jsonData := n1n2Request.GetJsonData()
@@ -869,7 +869,7 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 		}
 	}
 
-	smContext.SubPduSessLog.Infof("N1N2 transfer initiated")
+	smContext.SubPduSessLog.Infow("N1N2 transfer initiated")
 	// Hold SMLock across the transfer: AMF re-discovery may mutate
 	// AMFProfile/ServingNfId/CommunicationClient, which must not race with other
 	// SMContext users. Released before CommitSmPolicyDecision, which locks itself.
@@ -877,27 +877,27 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 	rspData, err := consumer.SendN1N2TransferWithRediscovery(context.Background(), smContext, n1n2Request)
 	smContext.SMLock.Unlock()
 	if err != nil {
-		smContext.SubPfcpLog.Warnf("send N1N2Transfer failed, %v ", err.Error())
+		smContext.SubPfcpLog.Warnw("Send N1N2Transfer failed", "error", err)
 		err = smContext.CommitSmPolicyDecision(false)
 		if err != nil {
-			smContext.SubPfcpLog.Errorf("CommitSmPolicyDecision failed, %v", err)
+			smContext.SubPfcpLog.Errorw("CommitSmPolicyDecision failed", "error", err)
 		}
 		return err
 	}
 	if rspData.GetCause() == models.N1N2MESSAGETRANSFERCAUSE_N1_MSG_NOT_TRANSFERRED {
-		smContext.SubPfcpLog.Errorf("N1N2MessageTransfer failure, %v", rspData.GetCause())
+		smContext.SubPfcpLog.Errorw("N1N2MessageTransfer failure", "cause", tossilog.Text(rspData.GetCause()))
 		err = smContext.CommitSmPolicyDecision(false)
 		if err != nil {
-			smContext.SubPfcpLog.Errorf("CommitSmPolicyDecision failed, %v", err)
+			smContext.SubPfcpLog.Errorw("CommitSmPolicyDecision failed", "error", err)
 		}
 		return fmt.Errorf("N1N2MessageTransfer failure, %v", rspData.GetCause())
 	}
 
 	err = smContext.CommitSmPolicyDecision(true)
 	if err != nil {
-		smContext.SubPfcpLog.Errorf("CommitSmPolicyDecision failed, %v", err)
+		smContext.SubPfcpLog.Errorw("CommitSmPolicyDecision failed", "error", err)
 	}
-	smContext.SubPduSessLog.Infof("N1N2 Transfer completed")
+	smContext.SubPduSessLog.Infow("N1N2 Transfer completed")
 	return nil
 }
 
@@ -905,7 +905,7 @@ func HandlePduSessN1N2TransFailInd(eventData interface{}) error {
 	txn := eventData.(*transaction.Transaction)
 	smContext := txn.Ctxt.(*smf_context.SMContext)
 
-	smContext.SubPduSessLog.Infoln("in HandlePduSessN1N2TransFailInd, N1N2 Transfer Failure Notification received")
+	smContext.SubPduSessLog.Infow("In HandlePduSessN1N2TransFailInd, N1N2 Transfer Failure Notification received")
 
 	var httpResponse *httpwrapper.Response
 
@@ -924,7 +924,7 @@ func HandlePduSessN1N2TransFailInd(eventData interface{}) error {
 			ANUPF := dataPath.FirstDPNode
 			for _, DLPDR := range ANUPF.DownLinkTunnel.PDR {
 				if DLPDR == nil {
-					smContext.SubPduSessLog.Errorln("AN Release Error")
+					smContext.SubPduSessLog.Errorw("AN Release Error")
 					return fmt.Errorf("AN Release Error")
 				} else {
 					DLPDR.FAR.ApplyAction = smf_context.ApplyAction{Buff: false, Drop: true, Dupl: false, Forw: false, Nocp: false}
@@ -954,9 +954,10 @@ func HandlePduSessN1N2TransFailInd(eventData interface{}) error {
 		smContext.ChangeState(smf_context.SmStatePfcpModify)
 
 		// Sending PFCP modification with flag set to DROP the packets.
+		drainPfcpResponse(smContext)
 		err := pfcp_message.SendPfcpSessionModificationRequest(ANUPF.UPF.NodeID, smContext, pdrList, farList, barList, qerList, nil, nil, nil, ANUPF.UPF.Port)
 		if err != nil {
-			smContext.SubPduSessLog.Errorf("pfcp Session Modification Request failed: %v", err)
+			smContext.SubPduSessLog.Errorw("Pfcp Session Modification Request failed", "error", err)
 
 			abandonPendingModify(smContext, stateBeforeModify)
 		} else {
@@ -970,14 +971,14 @@ func HandlePduSessN1N2TransFailInd(eventData interface{}) error {
 		// parked on a channel of depth one that belongs to this session: the next
 		// modification, release or activation for it would have its response consumed
 		// here and its own waiter would hang instead.
-		smContext.SubPduSessLog.Infoln("no PFCP modification was sent, answering the notification without waiting")
+		smContext.SubPduSessLog.Infow("No PFCP modification was sent, answering the notification without waiting")
 		txn.Rsp = &httpwrapper.Response{Status: http.StatusNoContent}
 
 		return nil
 	}
 
 	// Listening PFCP modification response.
-	PFCPResponseStatus := <-smContext.SBIPFCPCommunicationChan
+	PFCPResponseStatus := awaitPfcpResponse(smContext, smf_context.SessionUpdateTimeout)
 
 	httpResponse = HandlePFCPResponse(smContext, PFCPResponseStatus)
 	txn.Rsp = httpResponse
@@ -1003,22 +1004,22 @@ func abandonPendingModify(smContext *smf_context.SMContext, previous smf_context
 func HandlePFCPResponse(smContext *smf_context.SMContext,
 	PFCPResponseStatus smf_context.PFCPSessionResponseStatus,
 ) *httpwrapper.Response {
-	smContext.SubPfcpLog.Debugln("in HandlePFCPResponse")
+	smContext.SubPfcpLog.Debugw("In HandlePFCPResponse")
 	var httpResponse *httpwrapper.Response
 
 	switch PFCPResponseStatus {
 	case smf_context.SessionUpdateSuccess:
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, PFCP Session Update Success")
+		smContext.SubCtxLog.Debugw("PDU session update: PFCP Session Update Success")
 		smContext.ChangeState(smf_context.SmStateActive)
-		smContext.SubCtxLog.Debugln("SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		httpResponse = &httpwrapper.Response{
 			Status: http.StatusNoContent,
 			Body:   nil,
 		}
 	case smf_context.SessionUpdateFailed:
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, PFCP Session Update Failed")
+		smContext.SubCtxLog.Debugw("PDU session update: PFCP Session Update Failed")
 		smContext.ChangeState(smf_context.SmStateActive)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 		// It is just a template
 		jsonData := models.NewSmContextUpdateError(smferrors.N1SmError)
 		errBody := models.NewUpdateSmContext400Response()
@@ -1028,29 +1029,29 @@ func HandlePFCPResponse(smContext *smf_context.SMContext,
 			Body:   errBody, // Depends on the reason why N4 fail
 		}
 	case smf_context.SessionUpdateTimeout:
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, PFCP Session Modification Timeout")
+		smContext.SubCtxLog.Debugw("PDU session update: PFCP Session Modification Timeout")
 
 		problemDetail := smferrors.NewExtProblemDetailsWithCause("PFCP Session Mod Timeout", http.StatusGatewayTimeout, "PFCP Session Modification Timeout", "UPF_NOT_RESPONDING")
 		var n1buf, n2buf []byte
 		var err error
 		if n1buf, err = smf_context.BuildGSMPDUSessionReleaseCommand(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build GSM PDUSessionReleaseCommand failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session update: build GSM PDUSessionReleaseCommand failed", "error", err)
 		}
 
 		if n2buf, err = smf_context.BuildPDUSessionResourceReleaseCommandTransfer(smContext); err != nil {
-			smContext.SubPduSessLog.Errorf("PDUSessionSMContextUpdate, build PDUSessionResourceReleaseCommandTransfer failed: %+v", err)
+			smContext.SubPduSessLog.Errorw("PDU session update: build PDUSessionResourceReleaseCommandTransfer failed", "error", err)
 		}
 
 		smContext.ChangeState(smf_context.SmStatePfcpModify)
-		smContext.SubCtxLog.Debugln("PDUSessionSMContextUpdate, SMContextState Change State:", smContext.SMContextState.String())
+		smContext.SubCtxLog.Debugw("PDU session update: SMContextState Change State", "sm_context_state", smContext.SMContextState.String())
 
 		tmpFile, err := util.CreatePayloadTempFile(n1buf)
 		if err != nil {
-			smContext.SubPduSessLog.Errorln(err)
+			smContext.SubPduSessLog.Errorw("PFCP response failed", "error", err)
 		}
 		tmpFile1, err1 := util.CreatePayloadTempFile(n2buf)
 		if err1 != nil {
-			smContext.SubPduSessLog.Errorln(err1)
+			smContext.SubPduSessLog.Errorw("PFCP response failed", "error", err1)
 		}
 		jsonData := models.NewSmContextUpdateError(problemDetail)
 		responseBody := models.NewUpdateSmContext400Response()
@@ -1072,17 +1073,17 @@ func HandlePFCPResponse(smContext *smf_context.SMContext,
 
 		err = SendPfcpSessionReleaseReq(smContext)
 		if err != nil {
-			smContext.SubCtxLog.Errorf("pfcp session release error: %v ", err.Error())
+			smContext.SubCtxLog.Errorw("Pfcp session release failed", "error", err)
 		}
 
 	default:
-		smContext.SubPduSessLog.Warnf("PDUSessionSMContextUpdate, SM Context State [%s] shouldn't be here\n", smContext.SMContextState)
+		smContext.SubPduSessLog.Warnw("PDU session update in an unexpected state", "state", smContext.SMContextState)
 		httpResponse = &httpwrapper.Response{
 			Status: http.StatusNoContent,
 			Body:   nil,
 		}
 	}
 
-	smContext.SubPfcpLog.Debugln("out HandlePFCPResponse")
+	smContext.SubPfcpLog.Debugw("Out HandlePFCPResponse")
 	return httpResponse
 }

@@ -8,8 +8,13 @@ FROM golang:1.27.1-bookworm@sha256:648f440f42a0958804efb24df176f806f9d353b41f1c0
 
 WORKDIR $GOPATH/src/smf
 COPY . .
+# Tossi-libs (go.mod: replace => ../../Tossi-libs) is a second input of the build:
+#   docker build --build-context tossilibs=<path to Tossi-libs> ...
+COPY --from=tossilibs . /go/Tossi-libs
 ARG MAKEFLAGS
-RUN make all
+# the version and build the NF's TossiCore start line names (set by the image build)
+ARG TOSSI_LDFLAGS
+RUN make all TOSSI_LDFLAGS="$TOSSI_LDFLAGS"
 
 FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b AS smf
 

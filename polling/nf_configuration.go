@@ -9,13 +9,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"io"
 	"net/http"
 	"reflect"
 	"strings"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
 	"github.com/mohae/deepcopy"
 	"github.com/omec-project/smf/logger"
 )
@@ -43,42 +44,42 @@ func StartPollingService(ctx context.Context, webuiUri string, registrationChan,
 
 	interval := initialPollingInterval
 	pollingEndpoint := webuiUri + pollingPath
-	logger.PollConfigLog.Infof("started polling service on %s every %s", pollingEndpoint, initialPollingInterval.String())
+	logger.PollConfigLog.Infow("Started polling service on every", "polling_endpoint", pollingEndpoint, "initial_polling_interval", initialPollingInterval.String())
 
 	handleUpdate := func(cfg []nfConfigApi.SessionManagement) {
 		select {
 		case registrationChan <- cfg:
 		default:
-			logger.PollConfigLog.Warn("registrationChan full, dropping config")
+			logger.PollConfigLog.Warnw("RegistrationChan full, dropping config")
 		}
 		select {
 		case contextUpdateChan <- cfg:
 		default:
-			logger.PollConfigLog.Warn("contextUpdateChan full, dropping config")
+			logger.PollConfigLog.Warnw("ContextUpdateChan full, dropping config")
 		}
 	}
 
 	for {
 		select {
 		case <-ctx.Done():
-			logger.PollConfigLog.Infoln("polling service shutting down")
+			logger.PollConfigLog.Infow("NMS polling stopping")
 			return
 		case <-pollingIntervalAfter(interval):
 			newSessionManagementConfig, err := fetchSessionManagementConfig(&poller, pollingEndpoint)
 			if err != nil {
 				interval = minDuration(interval*time.Duration(pollingBackoffFactor), pollingMaxBackoff)
-				logger.PollConfigLog.Errorf("Polling error. Retrying in %v: %+v", interval, err)
+				logger.PollConfigLog.Errorw("Polling error. Retrying", "interval", tossilog.Text(interval), "error", err)
 				continue
 			}
 			interval = initialPollingInterval
 
 			// only trigger callback if config changed
 			if !reflect.DeepEqual(newSessionManagementConfig, poller.currentSessionManagementConfig) {
-				logger.PollConfigLog.Infof("Session Management config changed. New Session Management Data: %+v", newSessionManagementConfig)
+				logger.PollConfigLog.Infow("Session management configuration changed by the NMS", "config", fmt.Sprintf("%+v", newSessionManagementConfig))
 				poller.currentSessionManagementConfig = deepcopy.Copy(newSessionManagementConfig).([]nfConfigApi.SessionManagement)
 				handleUpdate(newSessionManagementConfig)
 			} else {
-				logger.PollConfigLog.Debugf("Session management config did not change %+v", newSessionManagementConfig)
+				logger.PollConfigLog.Debugw("Session management config did not change", "new_session_management_config", tossilog.Lazy(newSessionManagementConfig))
 			}
 		}
 	}
@@ -120,7 +121,7 @@ func (p *nfConfigPoller) fetchSessionManagementConfig(pollingEndpoint string) ([
 
 		var config []nfConfigApi.SessionManagement
 		if err := json.Unmarshal(body, &config); err != nil {
-			logger.PollConfigLog.Debugf("Session-management raw response: %s", body)
+			logger.PollConfigLog.Debugw("Session-management raw response", "body", body)
 			return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 		}
 		return config, nil

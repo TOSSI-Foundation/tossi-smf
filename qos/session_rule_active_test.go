@@ -6,7 +6,7 @@ package qos
 import (
 	"testing"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 )
 
 // An update that says nothing about session rules is not saying there are none.

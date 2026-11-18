@@ -90,8 +90,8 @@ func (a *IPAllocator) Allocate(imsi string) (net.IP, error) {
 		return nil, errors.New("ip allocation failed" + err.Error())
 	} else {
 		ip := IPAddrWithOffset(a.ipNetwork.IP, int(a.idToOffset(id)))
-		logger.CtxLog.Infof("unique id - ip %v", ip)
-		logger.CtxLog.Infof("unique id - id %v, instance shift %v", id, a.instanceShift())
+		logger.CtxLog.Infow("UE address picked", "ue_ip", ip)
+		logger.CtxLog.Infow("UE address picked from the pool", "offset", id, "instance_shift", a.instanceShift())
 		return ip, nil
 	}
 }
@@ -105,7 +105,7 @@ func (a *IPAllocator) instanceShift() int64 {
 	}
 	smfCount, err := strconv.Atoi(smfCountStr)
 	if err != nil || smfCount < 1 {
-		logger.CtxLog.Errorf("invalid SMF_COUNT %q", smfCountStr)
+		logger.CtxLog.Errorw("Invalid SMF_COUNT", "smf_count", smfCountStr)
 		return 0
 	}
 	return int64(smfCount-1) * 5000

@@ -8,7 +8,7 @@ package context
 import (
 	"net"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 )
 
 // SnssaiSmfInfo records the SMF S-NSSAI related information

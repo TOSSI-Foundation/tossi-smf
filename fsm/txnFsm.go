@@ -7,11 +7,12 @@ package fsm
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net/http"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -22,7 +23,7 @@ import (
 )
 
 func (SmfTxnFsm) TxnInit(txn *transaction.Transaction) (transaction.TxnEvent, error) {
-	txn.TxnFsmLog.Debugf("handle event[%v]", transaction.TxnEventInit.String())
+	txn.TxnFsmLog.Debugw("Handle event", "txn_event_init", transaction.TxnEventInit.String())
 	return transaction.TxnEventDecode, nil
 }
 
@@ -39,16 +40,14 @@ func (SmfTxnFsm) TxnLoadCtxt(txn *transaction.Transaction) (transaction.TxnEvent
 			// Previous context exist
 			err := producer.HandlePduSessionContextReplacement(smCtxtRef)
 			if err != nil {
-				txn.TxnFsmLog.Errorf("handle event[%v], next-event[%v], error[%v]",
-					transaction.TxnEventLoadCtxt.String(), transaction.TxnEventFailure.String(), err)
+				txn.TxnFsmLog.Errorw("Handle event, next-event failed", "txn_event_load_ctxt", transaction.TxnEventLoadCtxt.String(), "txn_event_failure", transaction.TxnEventFailure.String(), "error", err)
 			}
 		}
 		// Create fresh context
 		txn.Ctxt = smf_context.NewSMContext(createData.GetSupi(), createData.GetPduSessionId())
 		CtxtKey, err := smf_context.ResolveRef(createData.GetSupi(), createData.GetPduSessionId())
 		if err != nil {
-			txn.TxnFsmLog.Errorf("handle event[%v], next-event[%v], error[%v]",
-				transaction.TxnEventLoadCtxt.String(), transaction.TxnEventFailure.String(), err)
+			txn.TxnFsmLog.Errorw("Handle event, next-event failed", "txn_event_load_ctxt", transaction.TxnEventLoadCtxt.String(), "txn_event_failure", transaction.TxnEventFailure.String(), "error", err)
 		}
 		txn.CtxtKey = CtxtKey
 	case svcmsgtypes.UpdateSmContext:
@@ -68,13 +67,12 @@ func (SmfTxnFsm) TxnLoadCtxt(txn *transaction.Transaction) (transaction.TxnEvent
 	case svcmsgtypes.N1N2MessageTransferFailureNotification:
 		txn.Ctxt = smf_context.GetSMContext(txn.CtxtKey)
 	default:
-		txn.TxnFsmLog.Errorf("handle event[%v], next-event[%v], unknown msgtype [%v]",
-			transaction.TxnEventLoadCtxt.String(), transaction.TxnEventFailure.String(), txn.MsgType)
+		txn.TxnFsmLog.Errorw("Handle event, next-event, unknown msgtype", "txn_event_load_ctxt", transaction.TxnEventLoadCtxt.String(), "txn_event_failure", transaction.TxnEventFailure.String(), "msg_type", tossilog.Text(txn.MsgType))
 		return transaction.TxnEventFailure, fmt.Errorf("invalid Msg to load Txn")
 	}
 
 	if txn.Ctxt.(*smf_context.SMContext) == nil {
-		txn.TxnFsmLog.Errorf("handle event[%v], ctxt [%v] not found", transaction.TxnEventLoadCtxt.String(), txn.CtxtKey)
+		txn.TxnFsmLog.Errorw("Handle event not found", "txn_event_load_ctxt", transaction.TxnEventLoadCtxt.String(), "ctxt_key", tossilog.Text(txn.CtxtKey))
 		return transaction.TxnEventFailure, fmt.Errorf("ctxt not found")
 	}
 
@@ -93,7 +91,7 @@ func (SmfTxnFsm) TxnCtxtPost(txn *transaction.Transaction) (transaction.TxnEvent
 		smContext.TxnBus = smContext.TxnBus.AddTxn(txn)
 
 		// Txn has been posted and shall be scheduled later
-		txn.TxnFsmLog.Debugf("event[%v], next-event[%v], txn queued", transaction.TxnEventCtxtPost.String(), transaction.TxnEventExit.String())
+		txn.TxnFsmLog.Debugw("Event, next-event, txn queued", "txn_event_ctxt_post", transaction.TxnEventCtxtPost.String(), "txn_event_exit", transaction.TxnEventExit.String())
 		return transaction.TxnEventQueue, nil
 	}
 
@@ -111,7 +109,7 @@ func (SmfTxnFsm) TxnCtxtRun(txn *transaction.Transaction) (transaction.TxnEvent,
 	defer smContext.SMTxnBusLock.Unlock()
 
 	if smContext.ActiveTxn != nil {
-		logger.TxnFsmLog.Errorf("active transaction [%v] not completed", smContext.ActiveTxn)
+		logger.TxnFsmLog.Errorw("Active transaction not completed", "active_txn", tossilog.Text(smContext.ActiveTxn))
 	}
 
 	// make current txn as Active now, move it to processing
@@ -122,7 +120,7 @@ func (SmfTxnFsm) TxnCtxtRun(txn *transaction.Transaction) (transaction.TxnEvent,
 func (SmfTxnFsm) TxnProcess(txn *transaction.Transaction) (transaction.TxnEvent, error) {
 	smContext := txn.Ctxt.(*smf_context.SMContext)
 	if smContext == nil {
-		txn.TxnFsmLog.Errorf("event[%v], next-event[%v], SM context invalid", transaction.TxnEventProcess.String(), transaction.TxnEventFailure.String())
+		txn.TxnFsmLog.Errorw("Event, next-event, SM context invalid", "txn_event_process", transaction.TxnEventProcess.String(), "txn_event_failure", transaction.TxnEventFailure.String())
 		return transaction.TxnEventFailure, fmt.Errorf("TxnProcess, invalid SM Ctxt")
 	}
 
@@ -160,7 +158,7 @@ func (SmfTxnFsm) TxnProcess(txn *transaction.Transaction) (transaction.TxnEvent,
 	eventData := SmEventData{Txn: txn}
 
 	if err := HandleEvent(smContext, event, eventData); err != nil {
-		smContext.SubFsmLog.Errorf("handle event[%v], err [%s]", transaction.TxnEventProcess.String(), err.Error())
+		smContext.SubFsmLog.Errorw("Handle event failed", "txn_event_process", transaction.TxnEventProcess.String(), "error", err)
 		return transaction.TxnEventFailure, err
 	}
 	return transaction.TxnEventSuccess, nil
@@ -210,7 +208,7 @@ func (SmfTxnFsm) TxnFailure(txn *transaction.Transaction) (transaction.TxnEvent,
 
 	case svcmsgtypes.UpdateSmContext:
 		if txn.Ctxt == nil {
-			logger.PduSessLog.Warnf("PDUSessionSMContextUpdate, SMContext[%s] is not found", txn.CtxtKey)
+			logger.PduSessLog.Warnw("PDUSessionSMContextUpdate is not found", "sm_context", txn.CtxtKey)
 
 			jsonData := models.NewSmContextUpdateError(smferrors.SMContextNotFound)
 			jsonData.SetUpCnxState(models.UPCNXSTATE_DEACTIVATED)
@@ -226,7 +224,7 @@ func (SmfTxnFsm) TxnFailure(txn *transaction.Transaction) (transaction.TxnEvent,
 
 	case svcmsgtypes.ReleaseSmContext:
 		if txn.Ctxt == nil {
-			logger.PduSessLog.Warnf("PDUSessionSMContextRelease [%s] is not found", txn.CtxtKey)
+			logger.PduSessLog.Warnw("PDUSessionSMContextRelease is not found", "pdu_session_sm_context_release", txn.CtxtKey)
 
 			// 4xx/5xx Error not defined in spec 29502 for Release SM ctxt error
 			// Send Not Found

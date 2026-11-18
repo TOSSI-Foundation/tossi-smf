@@ -10,18 +10,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFManagement"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nudm_SDM"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
-	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFDiscovery"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFManagement"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nudm_SDM"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
+	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
 	"github.com/mohae/deepcopy"
 	smfContext "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/factory"
@@ -144,7 +145,7 @@ func getNfProfile(smfCtx *smfContext.SMFContext, sessionCfgs []nfConfigApi.Sessi
 	profile.SetSNssais(snssais)
 	profile.SetPlmnList(plmnList)
 	profile.SetAllowedPlmns(plmnList)
-	logger.ConsumerLog.Debugln("NF Profile is created using session management config")
+	logger.ConsumerLog.Debugw("NF Profile is created using session management config")
 	return profile, nil
 }
 
@@ -208,7 +209,7 @@ var SendRegisterNFInstance = func(sessionManagementConfig []nfConfigApi.SessionM
 		return models.NewNFProfileWithDefaults(), "", err
 	}
 	normalizeAdvertisedSmfHost(&nfProfile)
-	logger.ConsumerLog.Debugf("sending registration request with NFProfile %+v", nfProfile)
+	logger.ConsumerLog.Debugw("Sending registration request", "nf_profile", tossilog.Lazy(nfProfile))
 	client := newNrfNFManagementClient(self.NrfUri)
 	metrics.IncrementSvcNrfMsgStats(self.NfInstanceID, string(svcmsgtypes.NnrfNFRegister), "Out", "", "")
 
@@ -228,14 +229,14 @@ var SendRegisterNFInstance = func(sessionManagementConfig []nfConfigApi.SessionM
 
 	switch res.StatusCode {
 	case http.StatusOK:
-		logger.ConsumerLog.Debugln("SMF NF profile updated with complete replacement")
+		logger.ConsumerLog.Debugw("SMF NF profile updated with complete replacement")
 		return receivedNfProfile, "", nil
 	case http.StatusCreated:
 		resourceUri := res.Header.Get("Location")
 		resourceNrfUri = resourceUri[:strings.Index(resourceUri, "/nnrf-nfm/")]
 		retrieveNfInstanceId := resourceUri[strings.LastIndex(resourceUri, "/")+1:]
 		self.NfInstanceID = retrieveNfInstanceId
-		logger.ConsumerLog.Debugln("SMF NF profile registered to the NRF")
+		logger.ConsumerLog.Debugw("SMF NF profile registered to the NRF")
 		return receivedNfProfile, resourceNrfUri, nil
 	default:
 		if receivedNfProfile == nil {
@@ -246,7 +247,7 @@ var SendRegisterNFInstance = func(sessionManagementConfig []nfConfigApi.SessionM
 }
 
 var SendDeregisterNFInstance = func() error {
-	logger.ConsumerLog.Infoln("send Deregister NFInstance")
+	logger.ConsumerLog.Infow("Deregistering from the NRF")
 
 	self := smfContext.SMF_Self()
 	nfId := self.NfInstanceID
@@ -258,35 +259,35 @@ var SendDeregisterNFInstance = func() error {
 		if res != nil {
 			defer func() {
 				if resCloseErr := res.Body.Close(); resCloseErr != nil {
-					logger.ConsumerLog.Errorf("DeregisterNFInstance response body cannot close: %+v", resCloseErr)
+					logger.ConsumerLog.Errorw("DeregisterNFInstance response body cannot close", "error", resCloseErr)
 				}
 			}()
 			metrics.IncrementSvcNrfMsgStats(nfId, string(svcmsgtypes.NnrfNFInstanceDeRegister), "In", http.StatusText(res.StatusCode), err.Error())
 		} else {
 			metrics.IncrementSvcNrfMsgStats(nfId, string(svcmsgtypes.NnrfNFInstanceDeRegister), "In", "Failure", "NoResponse")
 		}
-		logger.ConsumerLog.Warnf("deregister failed: %v", err)
+		logger.ConsumerLog.Warnw("Deregister failed", "error", err)
 		return err
 	}
 	defer func() {
 		if resCloseErr := res.Body.Close(); resCloseErr != nil {
-			logger.ConsumerLog.Errorf("DeregisterNFInstance response body cannot close: %+v", resCloseErr)
+			logger.ConsumerLog.Errorw("DeregisterNFInstance response body cannot close", "error", resCloseErr)
 		}
 	}()
 
 	if res.StatusCode == http.StatusNoContent {
 		metrics.IncrementSvcNrfMsgStats(nfId, string(svcmsgtypes.NnrfNFInstanceDeRegister), "In", http.StatusText(res.StatusCode), "")
-		logger.ConsumerLog.Infof("Deregister successful: %d", res.StatusCode)
+		logger.ConsumerLog.Infow("Deregister successful", "status", res.StatusCode)
 		return nil
 	}
 
 	metrics.IncrementSvcNrfMsgStats(nfId, string(svcmsgtypes.NnrfNFInstanceDeRegister), "In", http.StatusText(res.StatusCode), "UnexpectedCode")
-	logger.ConsumerLog.Warnf("unexpected response code during deregister: %d", res.StatusCode)
+	logger.ConsumerLog.Warnw("Unexpected response code during deregister", "status", res.StatusCode)
 	return openapi.ReportError("unexpected response code: %d", res.StatusCode)
 }
 
 var SendUpdateNFInstance = func(patchItem []models.PatchItem) (receivedNfProfile *models.NFProfile, problemDetails *models.ProblemDetails, err error) {
-	logger.ConsumerLog.Debugln("send update NFInstance")
+	logger.ConsumerLog.Debugw("Send update NFInstance")
 
 	self := smfContext.SMF_Self()
 	client := newNrfNFManagementClient(self.NrfUri)
@@ -352,10 +353,10 @@ func SendNrfForNfInstance(ctx context.Context, nrfUri string, targetNfType, requ
 		}
 		if result.NfInstances == nil {
 			if status := httpResp.StatusCode; status != http.StatusOK {
-				logger.ConsumerLog.Warnln("handler returned wrong status code", status)
+				logger.ConsumerLog.Warnw("Handler returned wrong status code", "status", tossilog.Text(status))
 			}
 
-			logger.ConsumerLog.Warnln("NfInstances is nil")
+			logger.ConsumerLog.Warnw("NfInstances is nil")
 			metrics.IncrementSvcNrfMsgStats(smfSelf.NfInstanceID, string(svcMsgType), "In", http.StatusText(httpResp.StatusCode), "NilInstance")
 			return result, openapi.ReportError("NfInstances is nil")
 		}
@@ -364,11 +365,11 @@ func SendNrfForNfInstance(ctx context.Context, nrfUri string, targetNfType, requ
 	} else if httpResp != nil {
 		defer func() {
 			if resCloseErr := httpResp.Body.Close(); resCloseErr != nil {
-				logger.ConsumerLog.Errorf("SearchNFInstances response body cannot close: %+v", resCloseErr)
+				logger.ConsumerLog.Errorw("SearchNFInstances response body cannot close", "error", resCloseErr)
 			}
 		}()
 
-		logger.ConsumerLog.Warnln("handler returned wrong status code", httpResp.Status)
+		logger.ConsumerLog.Warnw("Handler returned wrong status code", "status", tossilog.Text(httpResp.Status))
 		if httpResp.Status != localErr.Error() {
 			metrics.IncrementSvcNrfMsgStats(smfSelf.NfInstanceID, string(svcMsgType), "In", http.StatusText(httpResp.StatusCode), httpResp.Status)
 		} else {
@@ -389,14 +390,14 @@ func SendNrfForNfInstance(ctx context.Context, nrfUri string, targetNfType, requ
 			nrfSubscriptionData := models.NewSubscriptionData(fmt.Sprintf("%s://%s:%d/nsmf-callback/nf-status-notify", smfSelf.URIScheme, smfSelf.RegisterIPv4, smfSelf.SBIPort))
 			nrfSubscriptionData.SetSubscrCond(models.SubscrCond{NfInstanceIdCond: nfInstanceIdCond})
 			nrfSubscriptionData.SetReqNfType(requestNfType)
-			logger.ConsumerLog.Debugf("Preparing NRF Subscription to %s with payload: %+v", nrfUri, nrfSubscriptionData)
+			logger.ConsumerLog.Debugw("Preparing NRF Subscription to with payload", "nrf_uri", nrfUri, "nrf_subscription_data", tossilog.Lazy(nrfSubscriptionData))
 			nrfSubData, problemDetails, err := SendCreateSubscription(nrfUri, *nrfSubscriptionData)
 			if problemDetails != nil {
-				logger.ConsumerLog.Errorf("SendCreateSubscription to NRF, Problem[%+v]", problemDetails)
+				logger.ConsumerLog.Errorw("SendCreateSubscription to NRF", "problem_details", tossilog.Text(problemDetails))
 			} else if err != nil {
-				logger.ConsumerLog.Errorf("SendCreateSubscription error[%+v]", err)
+				logger.ConsumerLog.Errorw("SendCreateSubscription failed", "error", err)
 			} else if nrfSubData == nil {
-				logger.ConsumerLog.Warnln("SendCreateSubscription returned nil subscription data")
+				logger.ConsumerLog.Warnw("SendCreateSubscription returned nil subscription data")
 				continue
 			}
 			smfSelf.NfStatusSubscriptions.Store(nfProfile.GetNfInstanceId(), nrfSubData.GetSubscriptionId())
@@ -416,10 +417,10 @@ func SendNFDiscoveryUDM() (*models.ProblemDetails, error) {
 	if smfSelf.EnableNrfCaching {
 		result, localErr = nrfCache.SearchNFInstances(ctx, smfSelf.NrfUri, models.NFTYPE_UDM, models.NFTYPE_SMF, localVarOptionals)
 		if localErr != nil {
-			logger.ConsumerLog.Warnf("UDM discovery via NRF cache failed: %v, retrying direct NRF query", localErr)
+			logger.ConsumerLog.Warnw("UDM discovery via NRF cache failed, retrying direct NRF query", "error", localErr)
 			result, localErr = SendNrfForNfInstance(ctx, smfSelf.NrfUri, models.NFTYPE_UDM, models.NFTYPE_SMF, localVarOptionals)
 		} else if result == nil || len(result.NfInstances) == 0 {
-			logger.ConsumerLog.Warnln("UDM discovery via NRF cache returned no instances, retrying direct NRF query")
+			logger.ConsumerLog.Warnw("UDM discovery via NRF cache returned no instances, retrying direct NRF query")
 			result, localErr = SendNrfForNfInstance(ctx, smfSelf.NrfUri, models.NFTYPE_UDM, models.NFTYPE_SMF, localVarOptionals)
 		}
 	} else {
@@ -443,7 +444,7 @@ func SendNFDiscoveryUDM() (*models.ProblemDetails, error) {
 		}
 
 		if smfSelf.SubscriberDataManagementClient == nil {
-			logger.ConsumerLog.Warnln("sdm client failed")
+			logger.ConsumerLog.Warnw("Sdm client failed")
 		}
 	} else {
 		if problem, handledErr := util.HandleOpenAPIError(localErr); problem != nil {
@@ -482,7 +483,7 @@ func SendNFDiscoveryServingAMF(smContext *smfContext.SMContext) (*models.Problem
 		if localErr == nil && (result == nil || len(result.NfInstances) == 0) {
 			// The cache misses an AMF that registered after it was filled,
 			// e.g. a restarted AMF with a new instance id. Ask NRF directly.
-			smContext.SubConsumerLog.Warnf("serving AMF %s not in NRF cache, querying NRF", smContext.ServingNfId)
+			smContext.SubConsumerLog.Warnw("Serving AMF not in NRF cache, querying NRF", "amf", smContext.ServingNfId)
 			result, localErr = searchServingAMFDirect(ctx, smfSelf.NrfUri, localVarOptionals)
 		}
 	} else {
@@ -493,7 +494,7 @@ func SendNFDiscoveryServingAMF(smContext *smfContext.SMContext) (*models.Problem
 		if result == nil || len(result.NfInstances) == 0 {
 			return nil, openapi.ReportError("serving AMF %s not found in NRF", smContext.ServingNfId)
 		}
-		smContext.SubConsumerLog.Info("send NF Discovery Serving AMF Successful")
+		smContext.SubConsumerLog.Infow("Send NF Discovery Serving AMF Successful")
 		smContext.AMFProfile = deepcopy.Copy(result.NfInstances[0]).(models.NFProfileDiscovery)
 	} else {
 		if problem, handledErr := util.HandleOpenAPIError(localErr); problem != nil {
@@ -556,7 +557,7 @@ func SendN1N2TransferWithRediscovery(ctx context.Context, smContext *smfContext.
 	if !shouldRediscoverAMF(ctx, err) {
 		return rspData, err
 	}
-	smContext.SubPduSessLog.Warnf("N1N2Transfer failed (%v), attempting AMF re-discovery", err)
+	smContext.SubPduSessLog.Warnw("N1N2Transfer failed, attempting AMF re-discovery", "error", err)
 
 	// First attempt failed — fetch all AMF candidates from NRF (bypassing cache)
 	// and try each, rebuilding the client from fresh NRF data. Candidates with a
@@ -576,18 +577,18 @@ func SendN1N2TransferWithRediscovery(ctx context.Context, smContext *smfContext.
 			return nil, fmt.Errorf("N1N2Transfer aborted during AMF re-discovery: %w", ctx.Err())
 		}
 		if useErr := useAmfProfile(smContext, candidate); useErr != nil {
-			smContext.SubPduSessLog.Warnf("AMF candidate %s unusable: %v", candidate.GetNfInstanceId(), useErr)
+			smContext.SubPduSessLog.Warnw("AMF candidate unusable", "nf_instance", candidate.GetNfInstanceId(), "error", useErr)
 			continue
 		}
 		attempted++
-		smContext.SubPduSessLog.Infof("AMF re-discovery retry %d: trying NfInstanceId %s", attempted, candidate.GetNfInstanceId())
+		smContext.SubPduSessLog.Infow("AMF re-discovery retry: trying NfInstanceId", "attempted", attempted, "nf_instance", candidate.GetNfInstanceId())
 		rspData, err = tryN1N2Transfer(ctx, smContext, n1n2Request)
 		if err == nil {
-			smContext.SubPduSessLog.Infof("AMF re-discovery succeeded on attempt %d with NfInstanceId %s", attempted, candidate.GetNfInstanceId())
+			smContext.SubPduSessLog.Infow("AMF re-discovery succeeded on attempt", "attempted", attempted, "nf_instance", candidate.GetNfInstanceId())
 			committed = true
 			return rspData, nil
 		}
-		smContext.SubPduSessLog.Warnf("AMF re-discovery retry %d failed: %v", attempted, err)
+		smContext.SubPduSessLog.Warnw("AMF re-discovery retry failed", "attempted", attempted, "error", err)
 	}
 
 	if attempted == 0 {
@@ -638,7 +639,7 @@ func tryN1N2Transfer(ctx context.Context, smContext *smfContext.SMContext,
 	if res != nil {
 		defer func() {
 			if resCloseErr := res.Body.Close(); resCloseErr != nil {
-				logger.ConsumerLog.Errorf("N1N2MessageTransfer response body cannot close: %+v", resCloseErr)
+				logger.ConsumerLog.Errorw("N1N2MessageTransfer response body cannot close", "error", resCloseErr)
 			}
 		}()
 	}
@@ -680,7 +681,7 @@ func searchAmfInstancesNoSubscribe(ctx context.Context, targetNfInstanceId strin
 	if httpResp != nil && httpResp.Body != nil {
 		defer func() {
 			if cerr := httpResp.Body.Close(); cerr != nil {
-				logger.ConsumerLog.Errorf("SearchNFInstances response body cannot close: %+v", cerr)
+				logger.ConsumerLog.Errorw("SearchNFInstances response body cannot close", "error", cerr)
 			}
 		}()
 	}
@@ -724,16 +725,16 @@ func useAmfProfile(smContext *smfContext.SMContext, profile models.NFProfileDisc
 // ServingNfId is unset or the targeted lookup yields nothing.
 func selectAmfFromNrf(ctx context.Context, smContext *smfContext.SMContext) error {
 	if servingNfId := smContext.ServingNfId; servingNfId != "" {
-		smContext.SubPduSessLog.Infof("AMF discovery: targeted NRF lookup for ServingNfId %s (bypassing cache)", servingNfId)
+		smContext.SubPduSessLog.Infow("AMF discovery: targeted NRF lookup (bypassing cache)", "serving_nf_id", servingNfId)
 		queryCtx, cancel := context.WithTimeout(ctx, n1n2TransferTimeout)
 		result, err := searchAmfInstancesNoSubscribe(queryCtx, servingNfId)
 		cancel()
 		if err == nil && result != nil && len(result.GetNfInstances()) > 0 {
 			return useAmfProfile(smContext, result.GetNfInstances()[0])
 		}
-		smContext.SubPduSessLog.Warnf("targeted AMF lookup for ServingNfId %s found nothing, falling back to broad discovery", servingNfId)
+		smContext.SubPduSessLog.Warnw("Targeted AMF lookup found nothing, falling back to broad discovery", "serving_nf_id", servingNfId)
 	} else {
-		smContext.SubPduSessLog.Infof("AMF discovery: no ServingNfId, broad NRF lookup (bypassing cache)")
+		smContext.SubPduSessLog.Infow("AMF discovery: no ServingNfId, broad NRF lookup (bypassing cache)")
 	}
 
 	candidates, err := fetchAmfCandidates(ctx)
@@ -744,7 +745,7 @@ func selectAmfFromNrf(ctx context.Context, smContext *smfContext.SMContext) erro
 }
 
 func SendCreateSubscription(nrfUri string, nrfSubscriptionData models.SubscriptionData) (nrfSubData *models.SubscriptionData, problemDetails *models.ProblemDetails, err error) {
-	logger.ConsumerLog.Debugln("send Create Subscription")
+	logger.ConsumerLog.Debugw("Send Create Subscription")
 
 	client := newNrfNFManagementClient(nrfUri)
 
@@ -755,7 +756,7 @@ func SendCreateSubscription(nrfUri string, nrfSubscriptionData models.Subscripti
 	if res != nil {
 		defer func() {
 			if resCloseErr := res.Body.Close(); resCloseErr != nil {
-				logger.ConsumerLog.Errorf("CreateSubscription response body cannot close: %+v", resCloseErr)
+				logger.ConsumerLog.Errorw("CreateSubscription response body cannot close", "error", resCloseErr)
 			}
 		}()
 	}
@@ -774,7 +775,7 @@ func SendCreateSubscription(nrfUri string, nrfSubscriptionData models.Subscripti
 }
 
 func SendRemoveSubscription(subscriptionId string) (problemDetails *models.ProblemDetails, err error) {
-	logger.ConsumerLog.Infoln("send Remove Subscription")
+	logger.ConsumerLog.Infow("Removing the NRF subscription")
 
 	smfSelf := smfContext.SMF_Self()
 	client := newNrfNFManagementClient(smfSelf.NrfUri)
@@ -785,7 +786,7 @@ func SendRemoveSubscription(subscriptionId string) (problemDetails *models.Probl
 	if res != nil {
 		defer func() {
 			if resCloseErr := res.Body.Close(); resCloseErr != nil {
-				logger.ConsumerLog.Errorf("RemoveSubscription response body cannot close: %+v", resCloseErr)
+				logger.ConsumerLog.Errorw("RemoveSubscription response body cannot close", "error", resCloseErr)
 			}
 		}()
 	}
