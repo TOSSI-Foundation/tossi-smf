@@ -9,6 +9,7 @@ package context
 import (
 	"context"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"net/http"
 	"strconv"
@@ -16,15 +17,15 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Namf_Communication"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Npcf_SMPolicyControl"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
-	mi "github.com/Shiva-Marshall/Tossi-libs/util/metricinfo"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Namf_Communication"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFDiscovery"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Npcf_SMPolicyControl"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
+	mi "github.com/TOSSI-Foundation/Tossi-libs/util/metricinfo"
 	"github.com/google/uuid"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -183,6 +184,9 @@ type SMContext struct {
 	activeUpf        string `json:"-" yaml:"-" bson:"-"`
 	activeEnterprise string `json:"-" yaml:"-" bson:"-"`
 
+	// ee is the session's Nsmf_EventExposure state (event_hook.go).
+	ee eventExposureState
+
 	// lastUpfName and lastUpfIP are the UPF identity getSmCtxtUpf most recently resolved from
 	// the tunnel. releaseTunnel clears Tunnel before RemoveSMContext publishes the terminal
 	// disconnect event, so without this the final Kafka event would report an empty UPF.
@@ -246,13 +250,13 @@ func NewSMContext(identifier string, pduSessID int32) (smContext *SMContext) {
 }
 
 func (smContext *SMContext) initLogTags() {
-	smContext.SubPfcpLog = logger.PfcpLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
-	smContext.SubCtxLog = logger.CtxLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
-	smContext.SubPduSessLog = logger.PduSessLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
-	smContext.SubGsmLog = logger.GsmLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
-	smContext.SubConsumerLog = logger.ConsumerLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
-	smContext.SubFsmLog = logger.FsmLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
-	smContext.SubQosLog = logger.QosLog.With("uuid", smContext.Ref, "id", smContext.Identifier, "pduid", smContext.PDUSessionID)
+	smContext.SubPfcpLog = logger.PfcpLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
+	smContext.SubCtxLog = logger.CtxLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
+	smContext.SubPduSessLog = logger.PduSessLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
+	smContext.SubGsmLog = logger.GsmLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
+	smContext.SubConsumerLog = logger.ConsumerLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
+	smContext.SubFsmLog = logger.FsmLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
+	smContext.SubQosLog = logger.QosLog.With("sm_context", smContext.Ref, "supi", smContext.Identifier, "pdu_session_id", smContext.PDUSessionID)
 }
 
 func (smContext *SMContext) ChangeState(nextState SMContextState) {
@@ -280,11 +284,10 @@ func (smContext *SMContext) ChangeState(nextState SMContextState) {
 			ent := "na"
 			if smfContext.EnterpriseList != nil {
 				entMap := *smfContext.EnterpriseList
-				smContext.SubCtxLog.Debugf("context state change, Enterprises configured = [%v], subscriber slice sst [%v], sd [%v]",
-					entMap, smContext.Snssai.Sst, smContext.Snssai.Sd)
+				smContext.SubCtxLog.Debugw("Context state change, Enterprises configured, subscriber slice sst", "ent_map", tossilog.Lazy(entMap), "sst", tossilog.Lazy(smContext.Snssai.Sst), "sd", tossilog.Lazy(smContext.Snssai.Sd))
 				ent = entMap[strconv.Itoa(int(smContext.Snssai.GetSst()))+smContext.Snssai.GetSd()]
 			} else {
-				smContext.SubCtxLog.Debug("context state change, enterprise info not available")
+				smContext.SubCtxLog.Debugw("Context state change, enterprise info not available")
 			}
 
 			smContext.activeIP = smContext.PDUAddress.Ip.String()
@@ -302,13 +305,13 @@ func (smContext *SMContext) ChangeState(nextState SMContextState) {
 		}
 	}
 
-	smContext.SubCtxLog.Infof("context state change, current state[%v] next state[%v]",
-		smContext.SMContextState.String(), nextState.String())
+	smContext.SubCtxLog.Infow("SM context state changed", "from", smContext.SMContextState.String(), "to", nextState.String())
 	smContext.SMContextState = nextState
 
 	// Published after the state is updated so the Kafka event reports the state being entered,
 	// not the one being left.
 	smContext.PublishSmCtxtInfo()
+	smContext.reportStateEvent(nextState)
 }
 
 // *** add unit test ***//
@@ -416,14 +419,11 @@ func SessionsAnchoredOn(nodeID NodeID) (anchoredSessions []*SMContext, couldNotE
 	// Logged unconditionally. A sweep that reports only when it skipped something is silent in the
 	// case that matters most -- finding nothing at all -- and that silence cost a diagnosis round:
 	// "no sessions anchored" with no way to tell an empty pool from a mis-keyed lookup.
-	logger.CtxLog.Infof("sessions anchored on %s: %d of %d scanned (%d could not be examined and may be "+
-		"on any node, %d superseded by a later session for the same subscriber, %d still being established)",
-		nodeIP, len(anchored), scanned, len(unexaminable), superseded, establishing)
+	logger.CtxLog.Infow("Sessions anchored on of scanned (could not be examined and may be on any node, superseded by a later session for the same subscriber, still being established)", "node_ip", nodeIP, "anchored_count", len(anchored), "scanned", scanned, "unexaminable_count", len(unexaminable), "superseded", superseded, "establishing", establishing)
 	if len(anchored) == 0 && len(otherKeys) > 0 {
 		// Separates an empty pool from a lookup that did not match: if sessions are anchored under
 		// some other key, the node identity resolved differently here than when they were created.
-		logger.CtxLog.Warnf("no session matched %s, but the pool holds sessions anchored under %v",
-			nodeIP, otherKeys)
+		logger.CtxLog.Warnw("No session matched, but the pool holds sessions anchored under", "node_ip", nodeIP, "other_keys", tossilog.Text(otherKeys))
 	}
 	return anchored, unexaminable, establishing
 }
@@ -452,13 +452,13 @@ func RemoveSMContext(ref string) {
 	var smContext *SMContext
 	value, ok := smContextPool.Load(ref)
 	if !ok {
-		logger.CtxLog.Warnf("RemoveSMContext: no SMContext found for ref %s", ref)
+		logger.CtxLog.Warnw("RemoveSMContext: no SMContext found", "ref", ref)
 		return
 	}
 
 	smContext, ok = value.(*SMContext)
 	if !ok || smContext == nil {
-		logger.CtxLog.Warnf("removeSMContext: invalid SMContext type or nil for ref %s", ref)
+		logger.CtxLog.Warnw("RemoveSMContext: invalid SMContext type or nil", "ref", ref)
 		return
 	}
 
@@ -477,7 +477,7 @@ func RemoveSMContext(ref string) {
 // lock and checks for SmStateRelease before enqueueing: a write can never be enqueued after the DB
 // deletes below and resurrect the document.
 func RemoveSMContextLocked(smContext *SMContext) {
-	smContext.SubCtxLog.Infof("RemoveSMContext, SM context released ")
+	smContext.SubCtxLog.Infow("RemoveSMContext, SM context released")
 	smContext.ChangeState(SmStateRelease)
 
 	for _, pfcpSessionContext := range smContext.PFCPContext {
@@ -499,7 +499,7 @@ func RemoveSMContextLocked(smContext *SMContext) {
 	// Release UE IP-Address
 	err := smContext.ReleaseUeIpAddr()
 	if err != nil {
-		smContext.SubCtxLog.Errorf("release UE IP-Address failed, %v", err)
+		smContext.SubCtxLog.Errorw("Release UE IP-Address failed", "error", err)
 	}
 
 	smContextPool.Delete(smContext.Ref)
@@ -529,11 +529,11 @@ func GetSMContextBySEID(SEID uint64) (smContext *SMContext) {
 
 func (smContext *SMContext) ReleaseUeIpAddr() error {
 	if smContext.PDUAddress == nil {
-		logger.CtxLog.Warnf("ReleaseUeIpAddr: PduSessionUeAddress is nil, skipping release")
+		logger.CtxLog.Warnw("ReleaseUeIpAddr: PduSessionUeAddress is nil, skipping release")
 		return nil
 	}
 	if ip := smContext.PDUAddress.Ip; ip != nil && !smContext.PDUAddress.UpfProvided {
-		smContext.SubPduSessLog.Infof("Release IP[%s]", smContext.PDUAddress.Ip.String())
+		smContext.SubPduSessLog.Infow("UE address released", "ue_ip", smContext.PDUAddress.Ip.String())
 		smContext.DNNInfo.UeIPAllocator.Release(smContext.Supi, ip)
 		smContext.PDUAddress.Ip = net.IPv4(0, 0, 0, 0)
 	}
@@ -644,14 +644,14 @@ func (smContext *SMContext) PCFSelection() error {
 		}
 		defer func() {
 			if rspCloseErr := res.Body.Close(); rspCloseErr != nil {
-				logger.PduSessLog.Errorf("SmfEventExposureNotification response body cannot close: %+v", rspCloseErr)
+				logger.PduSessLog.Errorw("SmfEventExposureNotification response body cannot close", "error", rspCloseErr)
 			}
 		}()
 
 		if res != nil {
 			if status := res.StatusCode; status != http.StatusOK {
 				metrics.IncrementSvcNrfMsgStats(SMF_Self().NfInstanceID, string(svcmsgtypes.NnrfNFDiscoveryPcf), "In", "Failure", "")
-				logger.CtxLog.Warnf("NFDiscovery PCF return status: %d", status)
+				logger.CtxLog.Warnw("NFDiscovery PCF return status", "status", status)
 			}
 		}
 
@@ -704,14 +704,14 @@ func (smContext *SMContext) RemoteSEIDByLocalSEID(seid uint64) (uint64, bool) {
 }
 
 func (smContext *SMContext) AllocateLocalSEIDForDataPath(dataPath *DataPath) {
-	logger.PduSessLog.Debugln("in AllocateLocalSEIDForDataPath")
+	logger.PduSessLog.Debugw("In AllocateLocalSEIDForDataPath")
 	for curDataPathNode := dataPath.FirstDPNode; curDataPathNode != nil; curDataPathNode = curDataPathNode.Next() {
 		NodeIDtoIP := curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String()
-		logger.PduSessLog.Debugln("NodeIDtoIP:", NodeIDtoIP)
+		logger.PduSessLog.Debugw("NodeIDtoIP", "node_id_to_ip", tossilog.Lazy(NodeIDtoIP))
 		if _, exist := smContext.PFCPContext[NodeIDtoIP]; !exist {
 			allocatedSEID, err := AllocateLocalSEID()
 			if err != nil {
-				logger.PduSessLog.Errorf("allocateLocalSEID failed, %v", err)
+				logger.PduSessLog.Errorw("AllocateLocalSEID failed", "error", err)
 			}
 			smContext.PFCPContext[NodeIDtoIP] = &PFCPSessionContext{
 				PDRs:      make(map[uint16]*PDR),
@@ -837,25 +837,25 @@ func (smContext *SMContext) isAllowedPDUSessionType(requestedPDUSessionType uint
 
 // SelectedSessionRule - return the SMF selected session rule for this SM Context
 func (smContext *SMContext) SelectedSessionRule() *models.SessionRule {
-	logger.CtxLog.Debugf("SelectedSessionRule len(smContext.SmPolicyUpdates): %v", len(smContext.SmPolicyUpdates))
+	logger.CtxLog.Debugw("SelectedSessionRule len(smContext.SmPolicyUpdates)", "sm_policy_updates_count", len(smContext.SmPolicyUpdates))
 
 	if len(smContext.SmPolicyUpdates) > 0 {
 		policyUpdate := smContext.SmPolicyUpdates[0]
 		if policyUpdate != nil {
-			logger.CtxLog.Debugf("SelectedSessionRule smContext.SmPolicyUpdates[0]: %v", policyUpdate)
+			logger.CtxLog.Debugw("SelectedSessionRule smContext.SmPolicyUpdates[0]", "policy_update", tossilog.Lazy(policyUpdate))
 			if policyUpdate.SessRuleUpdate != nil {
-				logger.CtxLog.Debugf("SelectedSessionRule smContext.SmPolicyUpdates[0].SessRuleUpdate: %v", policyUpdate.SessRuleUpdate)
+				logger.CtxLog.Debugw("SelectedSessionRule smContext.SmPolicyUpdates[0].SessRuleUpdate", "sess_rule_update", tossilog.Lazy(policyUpdate.SessRuleUpdate))
 				if policyUpdate.SessRuleUpdate.ActiveSessRule != nil {
-					logger.CtxLog.Debugf("SelectedSessionRule smContext.SmPolicyUpdates[0].SessRuleUpdate.ActiveSessRule: %v", policyUpdate.SessRuleUpdate.ActiveSessRule)
+					logger.CtxLog.Debugw("SelectedSessionRule smContext.SmPolicyUpdates[0].SessRuleUpdate.ActiveSessRule", "active_sess_rule", tossilog.Lazy(policyUpdate.SessRuleUpdate.ActiveSessRule))
 					return policyUpdate.SessRuleUpdate.ActiveSessRule
 				}
 			}
 		}
 	}
 
-	logger.CtxLog.Debugf("SelectedSessionRule smContext.SmPolicyData: %v", smContext.SmPolicyData)
-	logger.CtxLog.Debugf("SelectedSessionRule smContext.SmPolicyData.SmCtxtSessionRules: %v", smContext.SmPolicyData.SmCtxtSessionRules)
-	logger.CtxLog.Debugf("SelectedSessionRule smContext.SmPolicyData.SmCtxtSessionRules.ActiveRule: %v", smContext.SmPolicyData.SmCtxtSessionRules.ActiveRule)
+	logger.CtxLog.Debugw("SelectedSessionRule smContext.SmPolicyData", "sm_policy_data", tossilog.Lazy(smContext.SmPolicyData))
+	logger.CtxLog.Debugw("SelectedSessionRule smContext.SmPolicyData.SmCtxtSessionRules", "sm_ctxt_session_rules", tossilog.Lazy(smContext.SmPolicyData.SmCtxtSessionRules))
+	logger.CtxLog.Debugw("SelectedSessionRule smContext.SmPolicyData.SmCtxtSessionRules.ActiveRule", "active_rule", tossilog.Lazy(smContext.SmPolicyData.SmCtxtSessionRules.ActiveRule))
 
 	return smContext.SmPolicyData.SmCtxtSessionRules.ActiveRule
 }
@@ -906,7 +906,7 @@ func (smContext *SMContext) GeneratePDUSessionEstablishmentReject(cause string) 
 	} else {
 		tmpFile, err := util.CreatePayloadTempFile(buf)
 		if err != nil {
-			logger.PduSessLog.Errorln(err)
+			logger.PduSessLog.Errorw("Generate PDU session establishment reject failed", "error", err)
 		} else {
 			body := httpResponse.Body.(*models.PostSmContexts400Response)
 			body.SetBinaryDataN1SmMessage(tmpFile)
@@ -927,7 +927,7 @@ func (smContext *SMContext) CommitSmPolicyDecision(status bool) error {
 	if status {
 		err := qos.CommitSmPolicyDecision(&smContext.SmPolicyData, smContext.SmPolicyUpdates[0])
 		if err != nil {
-			logger.CtxLog.Errorf("failed to commit SM Policy Decision, %v", err)
+			logger.CtxLog.Errorw("Failed to commit SM Policy Decision", "error", err)
 		}
 	}
 
@@ -1009,7 +1009,7 @@ func (smContext *SMContext) PublishSmCtxtInfo() {
 	// Send to stream
 	err := publishPduSessEvent(kafkaSmCtxt, op)
 	if err != nil {
-		smContext.SubCtxLog.Errorf("failed to publish sm ctxt info on kafka stream: %v", err)
+		smContext.SubCtxLog.Errorw("Failed to publish sm ctxt info on kafka stream", "error", err)
 	}
 }
 

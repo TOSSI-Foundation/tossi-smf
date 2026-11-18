@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 )
 
 // ② re-discovery must fire only on transport-level failures, not on an HTTP error

@@ -10,6 +10,7 @@ package context
 import (
 	"encoding/json"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"hash/fnv"
 	"net"
 	"os"
@@ -18,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Namf_Communication"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Npcf_SMPolicyControl"
-	"github.com/Shiva-Marshall/Tossi-libs/util/idgenerator"
-	"github.com/Shiva-Marshall/Tossi-libs/util/mongoapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Namf_Communication"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Npcf_SMPolicyControl"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
 	"github.com/bytedance/sonic"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
@@ -48,28 +49,28 @@ func SetupSmfCollection() {
 		dbName = factory.SmfConfig.Configuration.SmfDbName
 	}
 
-	logger.CfgLog.Infof("initialising db name [%v] url [%v]", dbName, dbUrl)
+	logger.CfgLog.Infow("Initialising db name url", "db_name", tossilog.Text(dbName), "db_url", tossilog.Text(dbUrl))
 
 	// UUID table
 	mongoapi.ConnectMongo(dbUrl, dbName)
 	_, err := mongoapi.CommonDBClient.CreateIndex(SmContextDataColl, refFilterKey)
 	if err != nil {
-		logger.DataRepoLog.Errorln("create index failed on ref field")
+		logger.DataRepoLog.Errorw("Create index failed on ref field")
 	}
 
 	// SEID Table
 	_, err = mongoapi.CommonDBClient.CreateIndex(SeidSmContextCol, "seid")
 	if err != nil {
-		logger.DataRepoLog.Errorln("create index failed on TxnId field")
+		logger.DataRepoLog.Errorw("Create index failed on TxnId field")
 	}
 
 	smfCount := mongoapi.CommonDBClient.GetUniqueIdentity("smfCount")
-	logger.DataRepoLog.Infof("unique id - init smfCount %d", smfCount)
+	logger.DataRepoLog.Infow("SMF instance count", "smf_count", smfCount)
 
 	// set os env
 	setEnvErr := os.Setenv("SMF_COUNT", strconv.Itoa(int(smfCount)))
 	if setEnvErr != nil {
-		logger.DataRepoLog.Errorln("setting SMF_COUNT env variable is failed")
+		logger.DataRepoLog.Errorw("Setting SMF_COUNT env variable is failed")
 	}
 
 	startSmContextWriteWorkers()
@@ -155,7 +156,7 @@ func (smContext *SMContext) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON customized unmarshaller for sm context
 func (smContext *SMContext) UnmarshalJSON(data []byte) error {
-	logger.DataRepoLog.Debugln("db - in UnmarshalJSON")
+	logger.DataRepoLog.Debugw("Db - in UnmarshalJSON")
 	type Alias SMContext
 	aux := &struct {
 		*Alias
@@ -166,7 +167,7 @@ func (smContext *SMContext) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := sonic.Unmarshal(data, &aux); err != nil {
-		logger.DataRepoLog.Errorln("err in customized unMarshall")
+		logger.DataRepoLog.Errorw("Err in customized unMarshall")
 		return err
 	}
 
@@ -178,12 +179,12 @@ func (smContext *SMContext) UnmarshalJSON(data []byte) error {
 		smContext.PFCPContext[key].PDRs = pfcpCtxInDB.PDRs
 		localSeid, err := strconv.ParseUint(pfcpCtxInDB.LocalSEID, 16, 64)
 		if err != nil {
-			logger.DataRepoLog.Errorf("localSEID unmarshal error: %v", err)
+			logger.DataRepoLog.Errorw("LocalSEID unmarshal failed", "error", err)
 		}
 		smContext.PFCPContext[key].LocalSEID = localSeid
 		remoteSeid, err := strconv.ParseUint(pfcpCtxInDB.RemoteSEID, 16, 64)
 		if err != nil {
-			logger.DataRepoLog.Errorf("remoteSEID unmarshal error: %v", err)
+			logger.DataRepoLog.Errorw("RemoteSEID unmarshal failed", "error", err)
 		}
 		smContext.PFCPContext[key].RemoteSEID = remoteSeid
 	}
@@ -227,11 +228,11 @@ func (smContext *SMContext) UnmarshalJSON(data []byte) error {
 func ToBsonMSeidRef(data SeidSmContextRef) (ret bson.M) {
 	tmp, err := sonic.Marshal(data)
 	if err != nil {
-		logger.DataRepoLog.Errorf("SMContext marshal error: %v", err)
+		logger.DataRepoLog.Errorw("SMContext marshal failed", "error", err)
 		return
 	}
 	if err = sonic.Unmarshal(tmp, &ret); err != nil {
-		logger.DataRepoLog.Errorf("SMContext unmarshal error: %v", err)
+		logger.DataRepoLog.Errorw("SMContext unmarshal failed", "error", err)
 	}
 	return
 }
@@ -286,7 +287,7 @@ func ToBsonM(data *SMContext) (ret bson.M) {
 		var err error
 		bpJSON, err = sonic.Marshal(data.BPManager)
 		if err != nil {
-			logger.DataRepoLog.Errorf("BPManager marshal error: %v", err)
+			logger.DataRepoLog.Errorw("BPManager marshal failed", "error", err)
 			return ret
 		}
 	}
@@ -299,11 +300,11 @@ func ToBsonM(data *SMContext) (ret bson.M) {
 	}
 	tmp, err := sonic.Marshal(&dbDoc)
 	if err != nil {
-		logger.DataRepoLog.Errorf("SMContext marshal error: %v", err)
+		logger.DataRepoLog.Errorw("SMContext marshal failed", "error", err)
 		return ret
 	}
 	if err = sonic.Unmarshal(tmp, &ret); err != nil {
-		logger.DataRepoLog.Errorf("SMContext unmarshal error: %v", err)
+		logger.DataRepoLog.Errorw("SMContext unmarshal failed", "error", err)
 	}
 	return ret
 }
@@ -314,11 +315,11 @@ func StoreSmContextInDB(smContext *SMContext) {
 	defer smContext.SMLock.Unlock()
 	smContextBsonA := ToBsonM(smContext)
 	filter := bson.M{refFilterKey: smContext.Ref}
-	logger.DataRepoLog.Debugf("StoreSmContextInDB filter: %+v", filter)
+	logger.DataRepoLog.Debugw("StoreSmContextInDB filter", "filter", tossilog.Lazy(filter))
 
 	_, postErr := mongoapi.CommonDBClient.RestfulAPIPost(SmContextDataColl, filter, smContextBsonA)
 	if postErr != nil {
-		logger.DataRepoLog.Warnln(postErr)
+		logger.DataRepoLog.Warnw("Store SM context in DB failed", "error", postErr)
 	}
 }
 
@@ -362,7 +363,7 @@ func startSmContextWriteWorkers() {
 					_, err = mongoapi.CommonDBClient.RestfulAPIPost(SmContextDataColl, filter, req.bsonDoc)
 				}
 				if err != nil {
-					logger.DataRepoLog.Warnln(err)
+					logger.DataRepoLog.Warnw("Start SM context write workers failed", "error", err)
 				}
 				if req.done != nil {
 					req.done <- err
@@ -420,11 +421,11 @@ func StoreSeidContextInDB(seidUint uint64, smContext *SMContext) {
 	}
 	itemBsonA := ToBsonMSeidRef(item)
 	filter := bson.M{"seid": seid}
-	logger.DataRepoLog.Debugf("StoreSeidContextInDB filter: %+v", filter)
+	logger.DataRepoLog.Debugw("StoreSeidContextInDB filter", "filter", tossilog.Lazy(filter))
 
 	_, postErr := mongoapi.CommonDBClient.RestfulAPIPost(SeidSmContextCol, filter, itemBsonA)
 	if postErr != nil {
-		logger.DataRepoLog.Warnln(postErr)
+		logger.DataRepoLog.Warnw("Store SEID context in DB failed", "error", postErr)
 	}
 }
 
@@ -437,36 +438,36 @@ func StoreRefToSeidInDB(seidUint uint64, smContext *SMContext) {
 	}
 	itemBsonA := ToBsonMSeidRef(item)
 	filter := bson.M{refFilterKey: smContext.Ref}
-	logger.DataRepoLog.Debugf("StoreRefToSeidInDB filter: %+v", filter)
+	logger.DataRepoLog.Debugw("StoreRefToSeidInDB filter", "filter", tossilog.Lazy(filter))
 
 	_, postErr := mongoapi.CommonDBClient.RestfulAPIPost(RefSeidCol, filter, itemBsonA)
 	if postErr != nil {
-		logger.DataRepoLog.Warnln(postErr)
+		logger.DataRepoLog.Warnw("Store ref to SEID in DB failed", "error", postErr)
 	}
 }
 
 // GetSMContextByRefInDB GetSMContext By Ref from DB
 func GetSMContextByRefInDB(ref string) (smContext *SMContext) {
-	logger.DataRepoLog.Debugf("GetSMContextByRefInDB: Ref in DB %v", ref)
+	logger.DataRepoLog.Debugw("GetSMContextByRefInDB: Ref", "db", tossilog.Lazy(ref))
 	smContext = &SMContext{}
 	filter := bson.M{}
 	filter[refFilterKey] = ref
 
 	result, getOneErr := mongoapi.CommonDBClient.RestfulAPIGetOne(SmContextDataColl, filter)
 	if getOneErr != nil {
-		logger.DataRepoLog.Warnln(getOneErr)
+		logger.DataRepoLog.Warnw("Get SM context by ref in DB failed", "error", getOneErr)
 	}
 
 	if result != nil {
 		err := sonic.Unmarshal(mapToByte(result), smContext)
 		if err != nil {
-			logger.DataRepoLog.Errorf("smContext unmarshal error: %v", err)
+			logger.DataRepoLog.Errorw("SmContext unmarshal failed", "error", err)
 			return nil
 		}
 		smContext.RebuildCommunicationClient()
 		smContext.RebuildSMPolicyClient()
 	} else {
-		logger.DataRepoLog.Warnf("SmContext doesn't exist with ref: %v", ref)
+		logger.DataRepoLog.Warnw("SmContext doesn't exist", "ref", tossilog.Text(ref))
 		return nil
 	}
 
@@ -481,14 +482,14 @@ func GetSMContextBySEIDInDB(seidUint uint64) (smContext *SMContext) {
 
 	result, getOneErr := mongoapi.CommonDBClient.RestfulAPIGetOne(SeidSmContextCol, filter)
 	if getOneErr != nil {
-		logger.DataRepoLog.Warnln(getOneErr)
+		logger.DataRepoLog.Warnw("Get SM context by SEID in DB failed", "error", getOneErr)
 	}
 	if result != nil {
 		ref := result[refFilterKey].(string)
-		logger.DataRepoLog.Debugln("StoreSeidContextInDB, result string:", ref)
+		logger.DataRepoLog.Debugw("StoreSeidContextInDB, result string", "ref", tossilog.Lazy(ref))
 		return GetSMContext(ref)
 	} else {
-		logger.DataRepoLog.Warnf("SmContext doesn't exist with seid: %v", seid)
+		logger.DataRepoLog.Warnw("SmContext doesn't exist", "seid", tossilog.Text(seid))
 		return nil
 	}
 }
@@ -498,24 +499,24 @@ func GetSMContextBySEIDInDB(seidUint uint64) (smContext *SMContext) {
 // which this calls.
 func DeleteSmContextInDBBySEID(seidUint uint64) {
 	seid := SeidConv(seidUint)
-	logger.DataRepoLog.Infoln("db - delete SMContext In DB by seid")
+	logger.DataRepoLog.Infow("Db - delete SMContext In DB by seid")
 	filter := bson.M{"seid": seid}
-	logger.DataRepoLog.Infof("filter: %+v", filter)
+	logger.DataRepoLog.Infow("Filter", "filter", tossilog.Text(filter))
 
 	result, getOneErr := mongoapi.CommonDBClient.RestfulAPIGetOne(SeidSmContextCol, filter)
 	if getOneErr != nil {
-		logger.DataRepoLog.Warnln(getOneErr)
+		logger.DataRepoLog.Warnw("Delete SM context in DB by SEID failed", "error", getOneErr)
 	}
 	if result != nil {
 		ref := result[refFilterKey].(string)
 
 		delOneErr := mongoapi.CommonDBClient.RestfulAPIDeleteOne(SeidSmContextCol, filter)
 		if delOneErr != nil {
-			logger.DataRepoLog.Warnln(delOneErr)
+			logger.DataRepoLog.Warnw("Delete SM context in DB by SEID failed", "error", delOneErr)
 		}
 		DeleteSmContextInDBByRef(ref)
 	} else {
-		logger.DataRepoLog.Infof("DB entry doesn't exist with seid: %v", seid)
+		logger.DataRepoLog.Infow("DB entry doesn't exist", "seid", tossilog.Text(seid))
 	}
 }
 
@@ -548,7 +549,7 @@ func IsSmContextDeleteFailed(ref string) bool {
 // remove. If every attempt fails, ref is tombstoned in smContextDeleteFailed so that risk stays
 // closed even though the document itself could not be removed.
 func DeleteSmContextInDBByRef(ref string) {
-	logger.DataRepoLog.Infoln("db - delete SMContext In DB w ref")
+	logger.DataRepoLog.Infow("Db - delete SMContext In DB w ref")
 	const maxAttempts = 3
 	var err error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
@@ -562,13 +563,13 @@ func DeleteSmContextInDBByRef(ref string) {
 		}
 	}
 	smContextDeleteFailed.Store(ref, struct{}{})
-	logger.DataRepoLog.Errorf("delete SMContext In DB w ref %v failed after %d attempts, giving up: %v", ref, maxAttempts, err)
+	logger.DataRepoLog.Errorw("Delete SMContext In DB w ref failed after attempts, giving up", "ref", tossilog.Text(ref), "max_attempts", maxAttempts, "error", err)
 }
 
 func mapToByte(data map[string]interface{}) (ret []byte) {
 	ret, err := sonic.Marshal(data)
 	if err != nil {
-		logger.DataRepoLog.Errorf("map to byte error: %v", err)
+		logger.DataRepoLog.Errorw("Map to byte failed", "error", err)
 	}
 	return
 }

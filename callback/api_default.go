@@ -15,12 +15,13 @@
 package callback
 
 import (
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net/http"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/utils"
-	"github.com/Shiva-Marshall/Tossi-libs/util/httpwrapper"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/gin-gonic/gin"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/fsm"
@@ -36,7 +37,7 @@ func HTTPSmPolicyUpdateNotification(c *gin.Context) {
 
 	reqBody, err := c.GetRawData()
 	if err != nil {
-		logger.PduSessLog.Errorf("error: %v", err)
+		logger.PduSessLog.Errorw("Failed", "error", err)
 		problemDetail := utils.ProblemDetailsSystemFailure(err.Error())
 		c.JSON(http.StatusInternalServerError, problemDetail)
 		return
@@ -46,7 +47,7 @@ func HTTPSmPolicyUpdateNotification(c *gin.Context) {
 	if err != nil {
 		problemDetail := "[Request Body] " + err.Error()
 		rsp := utils.ProblemDetailsMalformedRequestSyntax(problemDetail)
-		logger.PduSessLog.Errorf("deserialize request failed: %s", err.Error())
+		logger.PduSessLog.Errorw("Deserialize request failed", "error", err)
 		c.JSON(http.StatusBadRequest, rsp)
 		return
 	}
@@ -55,7 +56,7 @@ func HTTPSmPolicyUpdateNotification(c *gin.Context) {
 	reqWrapper.Params["smContextRef"] = c.Params.ByName("smContextRef")
 
 	smContextRef := reqWrapper.Params["smContextRef"]
-	logger.PduSessLog.Infof("HTTPSmPolicyUpdateNotification received for UUID = %v", smContextRef)
+	logger.PduSessLog.Infow("HTTPSmPolicyUpdateNotification received", "uuid", tossilog.Text(smContextRef))
 
 	txn := transaction.NewTransaction(reqWrapper.Body.(models.SmPolicyNotification), nil, svcmsgtypes.SmPolicyUpdateNotification)
 	txn.CtxtKey = smContextRef
@@ -63,7 +64,7 @@ func HTTPSmPolicyUpdateNotification(c *gin.Context) {
 	<-txn.Status // wait for txn to complete at SMF
 	HTTPResponse, ok := txn.Rsp.(*httpwrapper.Response)
 	if !ok || HTTPResponse == nil {
-		logger.PduSessLog.Errorf("SM Policy update transaction finished without HTTP response: err=%v", txn.Err)
+		logger.PduSessLog.Errorw("SM Policy update transaction finished without HTTP response", "err", tossilog.Text(txn.Err))
 		c.JSON(http.StatusInternalServerError, utils.ProblemDetailsSystemFailure("SM Policy update transaction failed"))
 		return
 	}
@@ -74,7 +75,7 @@ func HTTPSmPolicyUpdateNotification(c *gin.Context) {
 
 	resBody, err := openapi.SetBody(HTTPResponse.Body, "application/json")
 	if err != nil {
-		logger.PduSessLog.Errorln(err)
+		logger.PduSessLog.Errorw("SM policy update notification failed", "error", err)
 		problemDetails := utils.ProblemDetailsSystemFailure(err.Error())
 		c.JSON(http.StatusInternalServerError, problemDetails)
 		return
@@ -87,7 +88,7 @@ func SmPolicyControlTerminationRequestNotification(c *gin.Context) {
 }
 
 func N1N2FailureNotification(c *gin.Context) {
-	logger.PduSessLog.Info("receive N1N2 Failure Notification")
+	logger.PduSessLog.Infow("Receive N1N2 Failure Notification")
 	stats.IncrementN11MsgStats(smf_context.SMF_Self().NfInstanceID, string(svcmsgtypes.N1N2MessageTransferFailureNotification), "In", "", "")
 
 	var request models.N1N2MsgTxfrFailureNotification

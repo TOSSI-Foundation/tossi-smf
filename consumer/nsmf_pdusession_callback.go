@@ -10,8 +10,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/logger"
 )
 
@@ -36,12 +36,12 @@ func SendSMContextStatusNotification(uri string) (*models.ProblemDetails, error)
 		statusInfo := models.NewStatusInfo(models.RESOURCESTATUS_RELEASED)
 		request := models.NewSmContextStatusNotification(*statusInfo)
 
-		logger.CtxLog.Infoln("[SMF] Send SMContext Status Notification")
+		logger.CtxLog.Infow("Send SMContext Status Notification")
 		httpResp, localErr := postSMContextStatusNotification(context.Background(), uri, *request)
 		if httpResp != nil && httpResp.Body != nil {
 			defer func() {
 				if resCloseErr := httpResp.Body.Close(); resCloseErr != nil {
-					logger.ConsumerLog.Errorf("SMContextNotification response body cannot close: %+v", resCloseErr)
+					logger.ConsumerLog.Errorw("SMContextNotification response body cannot close", "error", resCloseErr)
 				}
 			}()
 		}
@@ -51,12 +51,12 @@ func SendSMContextStatusNotification(uri string) (*models.ProblemDetails, error)
 				return nil, openapi.ReportError("Send SMContextStatus Notification Failed")
 			}
 
-			logger.PduSessLog.Debugln("send SMContextStatus Notification Success")
+			logger.PduSessLog.Debugw("Send SMContextStatus Notification Success")
 		} else if httpResp != nil {
-			logger.PduSessLog.Warnf("Send SMContextStatus Notification Error[%s]", httpResp.Status)
+			logger.PduSessLog.Warnw("Send SMContextStatus Notification Error", "status", httpResp.Status)
 			return nil, localErr
 		} else {
-			logger.PduSessLog.Warnln("http response is nil in comsumer API SMContextNotification")
+			logger.PduSessLog.Warnw("Http response is nil in comsumer API SMContextNotification")
 			return nil, openapi.ReportError("Send SMContextStatus Notification Failed[%s]", localErr.Error())
 		}
 	}

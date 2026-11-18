@@ -7,12 +7,13 @@
 package context
 
 import (
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"reflect"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
 )
@@ -52,12 +53,12 @@ type UPPath []*UPNode
 func AllocateUPFID() {
 	upi := smfContext.UserPlaneInformation
 	if upi == nil {
-		logger.InitLog.Errorln("UserPlaneInformation is nil")
+		logger.InitLog.Errorw("UserPlaneInformation is nil")
 		return
 	}
 
 	if upi.UPFs == nil {
-		logger.InitLog.Errorln("UPFs is nil")
+		logger.InitLog.Errorw("UPFs is nil")
 		return
 	}
 
@@ -109,14 +110,14 @@ func BuildUserPlaneInformationFromSessionManagement(existing *UserPlaneInformati
 
 	for _, sm := range smConfigs {
 		if sm.Upf == nil {
-			logger.CtxLog.Warn("session management config contains nil UPF, skipping")
+			logger.CtxLog.Warnw("Session management config contains nil UPF, skipping")
 			continue
 		}
 		upfName := sm.Upf.GetHostname()
 		nodeID := CreateNodeIDFromHostname(upfName)
 		snssai := sm.GetSnssai()
 		dnnList := convertIpDomainsToDnnList(sm.IpDomain)
-		logger.CtxLog.Infof("creating UPF node: %s, nodeID: %+v, DNNs: %+v, SNSSAI: %+v", upfName, nodeID, dnnList, snssai)
+		logger.CtxLog.Infow("Creating UPF node", "upf_name", upfName, "node_id", tossilog.Text(nodeID), "dnns", tossilog.Text(dnnList), "slice", tossilog.Text(snssai))
 		snssaiInfo := SnssaiUPFInfo{
 			SNssai: SNssai{
 				Sst: snssai.GetSst(),
@@ -154,7 +155,7 @@ func BuildUserPlaneInformationFromSessionManagement(existing *UserPlaneInformati
 		}
 		node.InterfaceUpfInfoList = interfaceInfoList
 		upfNode := getOrCreateUpfNode(existing, upfName, node)
-		logger.CtxLog.Infof("UPF node details: %s, IP: %s, ID: %s, UPF: %+v", upfName, nodeID.ResolveNodeIdToIp().String(), nodeIDStr, upfNode.UPF)
+		logger.CtxLog.Infow("UPF node details, ID", "upf_name", upfName, "ip", nodeID.ResolveNodeIdToIp().String(), "node_id_str", nodeIDStr, "upf", tossilog.Text(upfNode.UPF))
 
 		existing.UPFs[upfName] = upfNode
 		existing.UPNodes[upfName] = upfNode
@@ -167,11 +168,11 @@ func BuildUserPlaneInformationFromSessionManagement(existing *UserPlaneInformati
 			existing.UPFsID[upfName] = string(nodeID.NodeIdValue)
 			existing.UPFsIPtoID[ipStr] = string(nodeID.NodeIdValue)
 		} else {
-			logger.CtxLog.Warnf("invalid IP for UPF node %s", upfName)
+			logger.CtxLog.Warnw("Invalid IP for UPF node", "upf_name", upfName)
 		}
 
 		if len(sm.GnbNames) == 0 {
-			logger.CtxLog.Warnf("no gNBs provided for UPF %s, no AN-UPF link created", upfName)
+			logger.CtxLog.Warnw("No gNBs provided, no AN-UPF link created", "upf", upfName)
 		}
 
 		for _, gnbName := range sm.GnbNames {
@@ -193,7 +194,7 @@ func BuildUserPlaneInformationFromSessionManagement(existing *UserPlaneInformati
 	}
 	existing.RebuildUPFMaps()
 	removeInactiveUPNodes(existing.UPNodes, currentUPFs, currentANs)
-	logger.CtxLog.Infof("UPF nodes: %+v", existing.UPNodes)
+	logger.CtxLog.Infow("UPF nodes", "up_nodes", tossilog.Text(existing.UPNodes))
 	return existing
 }
 
@@ -246,12 +247,12 @@ func removeInactiveUPNodes(upnodes map[string]*UPNode, currentUPFs, currentANs m
 		switch node.Type {
 		case UPNODE_UPF:
 			if _, stillActive := currentUPFs[name]; !stillActive {
-				logger.CtxLog.Debugf("removing inactive UPF node: %s", name)
+				logger.CtxLog.Debugw("Removing inactive UPF node", "name", name)
 				delete(upnodes, name)
 			}
 		case UPNODE_AN:
 			if _, stillActive := currentANs[name]; !stillActive {
-				logger.CtxLog.Debugf("removing inactive AN node: %s", name)
+				logger.CtxLog.Debugw("Removing inactive AN node", "name", name)
 				delete(upnodes, name)
 			}
 		}
@@ -262,7 +263,7 @@ func linkUpfToGnbNodes(upi *UserPlaneInformation, upNode *UPNode, gnbNames []str
 	for _, gnbName := range gnbNames {
 		gnbNode, ok := upi.UPNodes[gnbName]
 		if !ok {
-			logger.CtxLog.Warnf("gNB node %s not found, skipping", gnbName)
+			logger.CtxLog.Warnw("GNB node not found, skipping", "gnb_name", gnbName)
 			continue
 		}
 
@@ -307,7 +308,7 @@ func getOrCreateUpfNode(existing *UserPlaneInformation, name string, node *facto
 
 	upNode = new(UPNode)
 	if node.Type != string(UPNODE_UPF) && node.Type != string(UPNODE_AN) {
-		logger.InitLog.Warnf("UPNodeType not set or invalid for node %s, defaulting to UPNODE_UPF", name)
+		logger.InitLog.Warnw("UPNodeType not set or invalid for node, defaulting to UPNODE_UPF", "name", name)
 		upNode.Type = UPNODE_UPF
 	} else {
 		upNode.Type = UPNodeType(node.Type)
@@ -381,7 +382,7 @@ func getOrCreateUpfNode(existing *UserPlaneInformation, name string, node *facto
 		existing.UPFs[name] = upNode
 
 	default:
-		logger.InitLog.Warnf("invalid UPNodeType: %s", upNode.Type)
+		logger.InitLog.Warnw("Invalid UPNodeType", "up_node_type", upNode.Type)
 	}
 
 	existing.UPNodes[name] = upNode
@@ -443,23 +444,23 @@ func (upi *UserPlaneInformation) GetUPFIDByIP(ip string) string {
 }
 
 func (upi *UserPlaneInformation) ResetDefaultUserPlanePath() {
-	logger.UPNodeLog.Debugf("resetting the default user plane paths [%v]", upi.DefaultUserPlanePath)
+	logger.UPNodeLog.Debugw("Resetting the default user plane paths", "default_user_plane_path", tossilog.Lazy(upi.DefaultUserPlanePath))
 	upi.DefaultUserPlanePath = make(map[string][]*UPNode)
 }
 
 func (upi *UserPlaneInformation) GetDefaultUserPlanePathByDNN(selection *UPFSelectionParams) (path UPPath) {
 	path, pathExist := upi.DefaultUserPlanePath[selection.String()]
-	logger.CtxLog.Debugln("in GetDefaultUserPlanePathByDNN")
-	logger.CtxLog.Debugln("selection:", selection.String())
+	logger.CtxLog.Debugw("In GetDefaultUserPlanePathByDNN")
+	logger.CtxLog.Debugw("Selection", "selection", selection.String())
 	if pathExist {
 		return
 	}
-	logger.CtxLog.Debugln("generating default path for DNN:", selection.Dnn)
+	logger.CtxLog.Debugw("Generating default path for DNN", "dnn", tossilog.Lazy(selection.Dnn))
 	pathExist = upi.GenerateDefaultPath(selection)
 	if pathExist {
 		return upi.DefaultUserPlanePath[selection.String()]
 	}
-	logger.CtxLog.Warnln("unable to find or generate default path for selection:", selection.String())
+	logger.CtxLog.Warnw("Unable to find or generate default path for selection", "selection", selection.String())
 	return nil
 }
 
@@ -479,7 +480,7 @@ func (upi *UserPlaneInformation) Reset() {
 }
 
 func (upi *UserPlaneInformation) RebuildUPFMaps() {
-	logger.CtxLog.Infoln("rebuilding UPF maps and default user plane paths")
+	logger.CtxLog.Infow("Rebuilding UPF maps and default user plane paths")
 	upi.ResetDefaultUserPlanePath()
 	upi.DefaultUserPlanePath = make(map[string][]*UPNode)
 	upi.UPFs = make(map[string]*UPNode)
@@ -492,7 +493,7 @@ func (upi *UserPlaneInformation) RebuildUPFMaps() {
 			continue
 		}
 		if node.UPF == nil {
-			logger.CtxLog.Warnf("UPF node %s missing UPF config, skipping", name)
+			logger.CtxLog.Warnw("UPF node missing UPF config, skipping", "name", name)
 			continue
 		}
 		nodeID := string(node.NodeID.NodeIdValue)
@@ -500,7 +501,7 @@ func (upi *UserPlaneInformation) RebuildUPFMaps() {
 		upi.UPFIPToName[nodeID] = name
 		upi.UPFsID[name] = nodeID
 		upi.UPFsIPtoID[nodeID] = name
-		logger.CtxLog.Infof("registered UPF %s with NodeID %s", name, nodeID)
+		logger.CtxLog.Infow("Registered UPF", "upf", name, "node_id", nodeID)
 
 		// create a default path from AN to UPF
 		for _, snssaiInfo := range node.UPF.SNssaiInfos {
@@ -521,22 +522,22 @@ func (upi *UserPlaneInformation) RebuildUPFMaps() {
 					}
 					if _, exists := upi.DefaultUserPlanePath[key]; !exists {
 						upi.DefaultUserPlanePath[key] = []*UPNode{an, node}
-						logger.CtxLog.Debugf("default path added: AN %s -> UPF %s for key %s", string(an.NodeID.NodeIdValue), name, key)
+						logger.CtxLog.Debugw("Default path added: AN -> UPF", "node_id_value", string(an.NodeID.NodeIdValue), "upf", name, "key", key)
 					}
 					foundLink = true
 				}
 				if !foundLink {
-					logger.CtxLog.Warnf("no AN linked to UPF %s for SNSSAI %+v and DNN %s — default path not created", name, snssaiInfo.SNssai, dnn)
+					logger.CtxLog.Warnw("No AN linked and DNN — default path not created", "upf", name, "slice", tossilog.Text(snssaiInfo.SNssai), "dnn", dnn)
 				}
 			}
 		}
 	}
-	logger.CtxLog.Debugln("finished rebuilding UPF maps")
+	logger.CtxLog.Debugw("Finished rebuilding UPF maps")
 }
 
 func GenerateDataPath(upPath UPPath) *DataPath {
 	if len(upPath) < 1 {
-		logger.CtxLog.Errorf("Invalid data path")
+		logger.CtxLog.Errorw("Invalid data path")
 		return nil
 	}
 	var root *DataPathNode
@@ -544,9 +545,9 @@ func GenerateDataPath(upPath UPPath) *DataPath {
 	var prevDataPathNode *DataPathNode
 
 	for _, upNode := range upPath {
-		logger.CtxLog.Debugf("generateDataPath: processing node %+v", upNode)
+		logger.CtxLog.Debugw("GenerateDataPath: processing node", "up_node", tossilog.Lazy(upNode))
 		if upNode.Type != UPNODE_UPF || upNode.UPF == nil {
-			logger.CtxLog.Debugf("generateDataPath: skipping non-UPF node: %v", upNode.NodeID)
+			logger.CtxLog.Debugw("GenerateDataPath: skipping non-UPF node", "node_id", tossilog.Lazy(upNode.NodeID))
 			continue
 		}
 		curDataPathNode = NewDataPathNode()
@@ -563,7 +564,7 @@ func GenerateDataPath(upPath UPPath) *DataPath {
 	}
 
 	if root == nil {
-		logger.CtxLog.Error("generateDataPath: failed to generate root datapath node (all nodes skipped)")
+		logger.CtxLog.Errorw("GenerateDataPath: failed to generate root datapath node (all nodes skipped)")
 		return nil
 	}
 
@@ -579,21 +580,19 @@ func (upi *UserPlaneInformation) GenerateDefaultPath(selection *UPFSelectionPara
 	var source *UPNode
 	var destinations []*UPNode
 	for len(upi.AccessNetwork) == 0 {
-		logger.CtxLog.Errorf("there is no AN Node in config file")
+		logger.CtxLog.Errorw("There is no AN Node in config file")
 		return false
 	}
-	logger.CtxLog.Infof("UPFs registered: %v", upi.UPFs)
-	logger.CtxLog.Infof("accessNetworks registered: %v", upi.AccessNetwork)
+	logger.CtxLog.Infow("UPFs registered", "upfs", tossilog.Text(upi.UPFs))
+	logger.CtxLog.Infow("AccessNetworks registered", "access_network", tossilog.Text(upi.AccessNetwork))
 	destinations = upi.selectMatchUPF(selection)
-	logger.CtxLog.Debugf("destinations: %+v", destinations)
-	logger.CtxLog.Debugf("selectionParams: %+v, count: %d", selection, len(destinations))
+	logger.CtxLog.Debugw("Destinations", "destinations", tossilog.Lazy(destinations))
+	logger.CtxLog.Debugw("SelectionParams, count", "selection_params", tossilog.Lazy(selection), "destinations_count", len(destinations))
 	if len(destinations) == 0 {
-		logger.CtxLog.Errorf("can not find UPF with DNN[%s] S-NSSAI[sst: %d sd: %s] DNAI[%s]", selection.Dnn,
-			selection.SNssai.Sst, selection.SNssai.Sd, selection.Dnai)
+		logger.CtxLog.Errorw("Can not find UPF S-NSSAI[sst sd] DNAI", "dnn", selection.Dnn, "sst", selection.SNssai.Sst, "sd", selection.SNssai.Sd, "dnai", selection.Dnai)
 		return false
 	}
-	logger.CtxLog.Debugf("found UPF with DNN[%s] S-NSSAI[sst: %d sd: %s] DNAI[%s]", selection.Dnn,
-		selection.SNssai.Sst, selection.SNssai.Sd, selection.Dnai)
+	logger.CtxLog.Debugw("Found UPF S-NSSAI[sst sd] DNAI", "dnn", selection.Dnn, "sst", selection.SNssai.Sst, "sd", selection.SNssai.Sd, "dnai", selection.Dnai)
 
 	visited := make(map[*UPNode]bool)
 	for _, upNode := range upi.UPNodes {
@@ -611,10 +610,10 @@ func (upi *UserPlaneInformation) GenerateDefaultPath(selection *UPFSelectionPara
 					path = path[1:]
 				}
 				upi.DefaultUserPlanePath[selection.String()] = path
-				logger.CtxLog.Debugf("path successfully generated: path: %+v, upf: %s, anName: %s", path, string(destinations[0].NodeID.NodeIdValue), anName)
+				logger.CtxLog.Debugw("Path successfully generated, upf", "path", tossilog.Lazy(path), "node_id_value", string(destinations[0].NodeID.NodeIdValue), "an_name", anName)
 				break
 			} else {
-				logger.CtxLog.Debugf("no path between an-node[%v] and upf[%v]", anName, string(destinations[0].NodeID.NodeIdValue))
+				logger.CtxLog.Debugw("No path between an-node and upf", "an_name", tossilog.Lazy(anName), "node_id_value", tossilog.Lazy(string(destinations[0].NodeID.NodeIdValue)))
 				continue
 			}
 		}
@@ -627,17 +626,17 @@ func (upi *UserPlaneInformation) selectMatchUPF(selection *UPFSelectionParams) [
 	upList := make([]*UPNode, 0)
 
 	for _, upNode := range upi.UPFs {
-		logger.CtxLog.Debugf("checking UPF: %+v", upNode)
+		logger.CtxLog.Debugw("Checking UPF", "upf", tossilog.Lazy(upNode))
 		for _, snssaiInfo := range upNode.UPF.SNssaiInfos {
-			logger.CtxLog.Debugf("SNssai: %+v", snssaiInfo.SNssai)
+			logger.CtxLog.Debugw("SNssai", "slice", tossilog.Lazy(snssaiInfo.SNssai))
 			currentSnssai := &snssaiInfo.SNssai
 			targetSnssai := selection.SNssai
 
 			if currentSnssai.Equal(targetSnssai) {
 				for _, dnnInfo := range snssaiInfo.DnnList {
-					logger.CtxLog.Debugf("DNN: %s, DnaiList: %v", dnnInfo.Dnn, dnnInfo.DnaiList)
+					logger.CtxLog.Debugw("DNN", "dnn", dnnInfo.Dnn, "dnai_list", tossilog.Lazy(dnnInfo.DnaiList))
 					if dnnInfo.Dnn == selection.Dnn && dnnInfo.ContainsDNAI(selection.Dnai) {
-						logger.CtxLog.Debugln("selectMatchUPF: found match")
+						logger.CtxLog.Debugw("SelectMatchUPF: found match")
 						upList = append(upList, upNode)
 						break
 					}

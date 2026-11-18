@@ -8,11 +8,12 @@ package context
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"strconv"
 	"strings"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasType"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasType"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/factory"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/qos"
@@ -116,7 +117,7 @@ func (node *DataPathNode) ActivateUpLinkTunnel(smContext *SMContext) error {
 	var err error
 	var pdr *PDR
 	var flowQer *QER
-	logger.CtxLog.Debugln("in ActivateUpLinkTunnel")
+	logger.CtxLog.Debugw("In ActivateUpLinkTunnel")
 	node.UpLinkTunnel.SrcEndPoint = node.Prev()
 	node.UpLinkTunnel.DestEndPoint = node
 
@@ -149,7 +150,7 @@ func (node *DataPathNode) ActivateUpLinkTunnel(smContext *SMContext) error {
 				if flowQer, err = node.CreatePccRuleQer(smContext, qosRef, tcRef); err == nil && flowQer != nil {
 					pdr.QER = append(pdr.QER, flowQer)
 				} else if err != nil {
-					logger.PduSessLog.Warnf("skip PCC-rule QER for rule %s: %v", name, err)
+					logger.PduSessLog.Warnw("Skip PCC-rule QER for rule", "name", name, "error", err)
 				}
 				// Set PDR in Tunnel
 				node.UpLinkTunnel.PDR[name] = pdr
@@ -157,14 +158,14 @@ func (node *DataPathNode) ActivateUpLinkTunnel(smContext *SMContext) error {
 				// A rule that cannot be described is dropped from the uplink, and silently before:
 				// the traffic it was to match is then handled by whatever rule remains, with
 				// nothing said about it anywhere.
-				logger.PduSessLog.Warnf("skip PCC rule %s on the uplink: %v", name, err)
+				logger.PduSessLog.Warnw("Skip PCC rule on the uplink", "name", name, "error", err)
 			}
 		}
 	} else {
 		// Default PDR
 		if pdr, err = destUPF.AddPDR(); err != nil {
-			logger.CtxLog.Errorln("in ActivateUpLinkTunnel UPF IP:", node.UPF.NodeID.ResolveNodeIdToIp().String())
-			logger.CtxLog.Errorln("allocate PDR error:", err)
+			logger.CtxLog.Errorw("In ActivateUpLinkTunnel UPF IP", "node_id", node.UPF.NodeID.ResolveNodeIdToIp().String())
+			logger.CtxLog.Errorw("Allocate PDR error", "error", err)
 			return fmt.Errorf("add PDR failed: %s", err)
 		} else {
 			node.UpLinkTunnel.PDR["default"] = pdr
@@ -172,7 +173,7 @@ func (node *DataPathNode) ActivateUpLinkTunnel(smContext *SMContext) error {
 	}
 
 	if err = smContext.PutPDRtoPFCPSession(destUPF.NodeID, node.UpLinkTunnel.PDR); err != nil {
-		logger.CtxLog.Errorln("put PDR Error:", err)
+		logger.CtxLog.Errorw("Put PDR Error", "error", err)
 		return err
 	}
 
@@ -217,7 +218,7 @@ func (node *DataPathNode) ActivateDownLinkTunnel(smContext *SMContext) error {
 				if flowQer, err = node.CreatePccRuleQer(smContext, qosRef, tcRef); err == nil && flowQer != nil {
 					pdr.QER = append(pdr.QER, flowQer)
 				} else if err != nil {
-					logger.PduSessLog.Warnf("skip PCC-rule QER for rule %s: %v", name, err)
+					logger.PduSessLog.Warnw("Skip PCC-rule QER for rule", "name", name, "error", err)
 				}
 				// Set PDR in Tunnel
 				node.DownLinkTunnel.PDR[name] = pdr
@@ -225,14 +226,14 @@ func (node *DataPathNode) ActivateDownLinkTunnel(smContext *SMContext) error {
 				// A rule that cannot be described is dropped from the downlink, and silently before:
 				// the traffic it was to match is then handled by whatever rule remains, with
 				// nothing said about it anywhere.
-				logger.PduSessLog.Warnf("skip PCC rule %s on the downlink: %v", name, err)
+				logger.PduSessLog.Warnw("Skip PCC rule on the downlink", "name", name, "error", err)
 			}
 		}
 	} else {
 		// Default PDR
 		if pdr, err = destUPF.AddPDR(); err != nil {
-			logger.CtxLog.Errorln("in ActivateDownLinkTunnel UPF IP:", node.UPF.NodeID.ResolveNodeIdToIp().String())
-			logger.CtxLog.Errorln("allocate PDR Error:", err)
+			logger.CtxLog.Errorw("In ActivateDownLinkTunnel UPF IP", "node_id", node.UPF.NodeID.ResolveNodeIdToIp().String())
+			logger.CtxLog.Errorw("Allocate PDR Error", "error", err)
 			return fmt.Errorf("add PDR failed: %s", err)
 		} else {
 			node.DownLinkTunnel.PDR["default"] = pdr
@@ -241,7 +242,7 @@ func (node *DataPathNode) ActivateDownLinkTunnel(smContext *SMContext) error {
 
 	// Put PDRs in PFCP session
 	if err = smContext.PutPDRtoPFCPSession(destUPF.NodeID, node.DownLinkTunnel.PDR); err != nil {
-		logger.CtxLog.Errorln("put PDR error:", err)
+		logger.CtxLog.Errorw("Put PDR error", "error", err)
 		return err
 	}
 
@@ -251,7 +252,7 @@ func (node *DataPathNode) ActivateDownLinkTunnel(smContext *SMContext) error {
 func (node *DataPathNode) DeactivateUpLinkTunnel(smContext *SMContext) {
 	for name, pdr := range node.UpLinkTunnel.PDR {
 		if pdr != nil {
-			logger.CtxLog.Infof("deactivated UpLinkTunnel PDR name[%v], id[%v]", name, pdr.PDRID)
+			logger.CtxLog.Infow("Deactivated UpLinkTunnel PDR name, id", "name", tossilog.Text(name), "pdr_id", tossilog.Text(pdr.PDRID))
 
 			// Remove PDR from PFCP Session
 			smContext.RemovePDRfromPFCPSession(node.UPF.NodeID, pdr)
@@ -259,20 +260,20 @@ func (node *DataPathNode) DeactivateUpLinkTunnel(smContext *SMContext) {
 			// Remove of UPF
 			err := node.UPF.RemovePDR(pdr)
 			if err != nil {
-				logger.CtxLog.Warnln("deactivated UpLinkTunnel", err)
+				logger.CtxLog.Warnw("Deactivated UpLinkTunnel", "error", err)
 			}
 
 			if far := pdr.FAR; far != nil {
 				err = node.UPF.RemoveFAR(far)
 				if err != nil {
-					logger.CtxLog.Warnln("deactivated UpLinkTunnel", err)
+					logger.CtxLog.Warnw("Deactivated UpLinkTunnel", "error", err)
 				}
 
 				bar := far.BAR
 				if bar != nil {
 					err = node.UPF.RemoveBAR(bar)
 					if err != nil {
-						logger.CtxLog.Warnln("deactivated UpLinkTunnel", err)
+						logger.CtxLog.Warnw("Deactivated UpLinkTunnel", "error", err)
 					}
 				}
 			}
@@ -281,7 +282,7 @@ func (node *DataPathNode) DeactivateUpLinkTunnel(smContext *SMContext) {
 					if qer != nil {
 						err = node.UPF.RemoveQER(qer)
 						if err != nil {
-							logger.CtxLog.Warnln("deactivated UpLinkTunnel", err)
+							logger.CtxLog.Warnw("Deactivated UpLinkTunnel", "error", err)
 						}
 					}
 				}
@@ -298,7 +299,7 @@ func (node *DataPathNode) DeactivateUpLinkTunnel(smContext *SMContext) {
 func (node *DataPathNode) DeactivateDownLinkTunnel(smContext *SMContext) {
 	for name, pdr := range node.DownLinkTunnel.PDR {
 		if pdr != nil {
-			logger.CtxLog.Infof("deactivated DownLinkTunnel PDR name[%v], id[%v]", name, pdr.PDRID)
+			logger.CtxLog.Infow("Deactivated DownLinkTunnel PDR name, id", "name", tossilog.Text(name), "pdr_id", tossilog.Text(pdr.PDRID))
 
 			// Remove PDR from PFCP Session
 			smContext.RemovePDRfromPFCPSession(node.UPF.NodeID, pdr)
@@ -306,20 +307,20 @@ func (node *DataPathNode) DeactivateDownLinkTunnel(smContext *SMContext) {
 			// Remove from UPF
 			err := node.UPF.RemovePDR(pdr)
 			if err != nil {
-				logger.CtxLog.Warnln("deactivated DownLinkTunnel", err)
+				logger.CtxLog.Warnw("Deactivated DownLinkTunnel", "error", err)
 			}
 
 			if far := pdr.FAR; far != nil {
 				err = node.UPF.RemoveFAR(far)
 				if err != nil {
-					logger.CtxLog.Warnln("deactivated DownLinkTunnel", err)
+					logger.CtxLog.Warnw("Deactivated DownLinkTunnel", "error", err)
 				}
 
 				bar := far.BAR
 				if bar != nil {
 					err = node.UPF.RemoveBAR(bar)
 					if err != nil {
-						logger.CtxLog.Warnln("deactivated DownLinkTunnel", err)
+						logger.CtxLog.Warnw("Deactivated DownLinkTunnel", "error", err)
 					}
 				}
 			}
@@ -328,7 +329,7 @@ func (node *DataPathNode) DeactivateDownLinkTunnel(smContext *SMContext) {
 					if qer != nil {
 						err = node.UPF.RemoveQER(qer)
 						if err != nil {
-							logger.CtxLog.Warnln("deactivated UpLinkTunnel", err)
+							logger.CtxLog.Warnw("Deactivated UpLinkTunnel", "error", err)
 						}
 					}
 				}
@@ -422,11 +423,9 @@ func (dataPath *DataPath) String() string {
 func (dataPath *DataPath) validateDataPathUpfStatus() error {
 	firstDPNode := dataPath.FirstDPNode
 	for curDataPathNode := firstDPNode; curDataPathNode != nil; curDataPathNode = curDataPathNode.Next() {
-		logger.PduSessLog.Infof("nodes in Data Path [%v] and status [%v]",
-			curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String(), curDataPathNode.UPF.UPFStatus.String())
+		logger.PduSessLog.Infow("Nodes in Data Path and status", "node_id", curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String(), "upf_status", curDataPathNode.UPF.UPFStatus.String())
 		if curDataPathNode.UPF.UPFStatus != AssociatedSetUpSuccess {
-			logger.PduSessLog.Errorf("UPF [%v] in DataPath not associated",
-				curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String())
+			logger.PduSessLog.Errorw("UPF in DataPath not associated", "upf", curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String())
 			return fmt.Errorf("UPF not associated in DataPath")
 		}
 	}
@@ -435,17 +434,17 @@ func (dataPath *DataPath) validateDataPathUpfStatus() error {
 
 func (dataPath *DataPath) ActivateUlDlTunnel(smContext *SMContext) error {
 	firstDPNode := dataPath.FirstDPNode
-	logger.PduSessLog.Debugln("in ActivateTunnelAndPDR")
-	logger.PduSessLog.Debugln(dataPath.String())
+	logger.PduSessLog.Debugw("In ActivateTunnelAndPDR")
+	logger.PduSessLog.Debugw("Activate UL DL tunnel", "data_path", dataPath.String())
 	// Activate Tunnels
 	for curDataPathNode := firstDPNode; curDataPathNode != nil; curDataPathNode = curDataPathNode.Next() {
-		logger.PduSessLog.Debugln("current DP Node IP:", curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String())
+		logger.PduSessLog.Debugw("Current DP Node IP", "node_id", curDataPathNode.UPF.NodeID.ResolveNodeIdToIp().String())
 		if err := curDataPathNode.ActivateUpLinkTunnel(smContext); err != nil {
-			logger.CtxLog.Warnln(err)
+			logger.CtxLog.Warnw("Activate UL DL tunnel failed", "error", err)
 			return err
 		}
 		if err := curDataPathNode.ActivateDownLinkTunnel(smContext); err != nil {
-			logger.CtxLog.Warnln(err)
+			logger.CtxLog.Warnw("Activate UL DL tunnel failed", "error", err)
 			return err
 		}
 	}
@@ -475,7 +474,7 @@ func (dpNode *DataPathNode) CreatePccRuleQer(smContext *SMContext, qosData strin
 	var flowQER *QER
 
 	if newQER, err := dpNode.UPF.AddQER(); err != nil {
-		logger.PduSessLog.Errorln("new QER failed")
+		logger.PduSessLog.Errorw("New QER failed")
 		return nil, err
 	} else {
 		newQER.QFI.QFI = qos.GetQosFlowIdFromQosId(refQos.QosId)
@@ -496,8 +495,7 @@ func (dpNode *DataPathNode) CreatePccRuleQer(smContext *SMContext, qosData strin
 			ulMbr = sessRule.AuthSessAmbr.Uplink
 			dlMbr = sessRule.AuthSessAmbr.Downlink
 		} else {
-			logger.PduSessLog.Warnf("no session-level AMBR for UE [%s]; the flow's own rates are the only bound",
-				smContext.Supi)
+			logger.PduSessLog.Warnw("No session-level AMBR; the flow's own rates are the only bound", "ue", smContext.Supi)
 		}
 		if maxbrUl, ok := refQos.GetMaxbrUlOk(); ok && maxbrUl != nil && *maxbrUl != "" {
 			ulMbr = *maxbrUl
@@ -519,10 +517,9 @@ func (dpNode *DataPathNode) CreatePccRuleQer(smContext *SMContext, qosData strin
 		// is no session-level fallback: a guarantee is a commitment to one flow, and the session
 		// AMBR is a ceiling on all of them.
 		if newQER.GBR = BuildGBR(refQos); newQER.GBR != nil {
-			logger.PduSessLog.Infof("CreatePccRuleQer: GBR set [UL=%d kbps, DL=%d kbps] for QoSId [%s]",
-				newQER.GBR.ULGBR, newQER.GBR.DLGBR, refQos.GetQosId())
+			logger.PduSessLog.Infow("CreatePccRuleQer: GBR set [UL kbps kbps]", "ul", newQER.GBR.ULGBR, "dl", newQER.GBR.DLGBR, "qos_id", refQos.GetQosId())
 		} else {
-			logger.PduSessLog.Infof("CreatePccRuleQer: no GBR configured for QoSId [%s]", refQos.GetQosId())
+			logger.PduSessLog.Infow("CreatePccRuleQer: no GBR configured", "qos_id", refQos.GetQosId())
 		}
 
 		flowQER = newQER
@@ -562,7 +559,7 @@ func (dpNode *DataPathNode) CreateSessRuleQer(smContext *SMContext) (*QER, error
 		return nil, fmt.Errorf("no default QoS flow for UE [%s]: the session QER cannot be built", smContext.Supi)
 	}
 	if newQER, err := dpNode.UPF.AddQER(); err != nil {
-		logger.PduSessLog.Errorln("new QER failed")
+		logger.PduSessLog.Errorw("New QER failed")
 		return nil, err
 	} else {
 		newQER.QFI.QFI = qos.GetQosFlowIdFromQosId(defQosData.QosId)
@@ -587,35 +584,32 @@ func (dpNode *DataPathNode) CreateDedicatedQosQer(smContext *SMContext) ([]*QER,
 	var createdQERs []*QER
 
 	// Log start of QER creation
-	logger.PduSessLog.Infof("CreateDedicatedQosQer: start for UE [%s], PDU Session ID [%d]",
-		smContext.Supi, smContext.PDUSessionID)
+	logger.PduSessLog.Infow("CreateDedicatedQosQer: start, PDU Session ID", "ue", smContext.Supi, "pdu_session_id", smContext.PDUSessionID)
 
 	// Nothing pending. Reachable whenever the user plane is rebuilt after the pending update has
 	// been discarded — which is exactly what reverting an undelivered modification does — and
 	// indexing here would take the SMF down.
 	if len(smContext.SmPolicyUpdates) == 0 {
-		logger.PduSessLog.Warnf("no pending SM policy update while building QERs for UE [%s]; nothing to program",
-			smContext.Supi)
+		logger.PduSessLog.Warnw("No pending SM policy update while building QERs; nothing to program", "ue", smContext.Supi)
 		return nil, nil
 	}
 	smPolicyDec := smContext.SmPolicyUpdates[0].SmPolicyDecision
-	logger.PduSessLog.Infof("CreateDedicatedQosQer: total QoSData entries = %d", len(smPolicyDec.GetQosDecs()))
+	logger.PduSessLog.Infow("CreateDedicatedQosQer: total QoSData entries", "qos_decs_count", len(smPolicyDec.GetQosDecs()))
 
 	// Iterate over all QoSData in SM Policy decision
 	for qosID, qosData := range smPolicyDec.GetQosDecs() {
 		// Skip default QoS flows
 		if qosData.GetDefQosFlowIndication() {
-			logger.PduSessLog.Infof("CreateDedicatedQosQer: skipping default QoSData [QosId=%s]", qosID)
+			logger.PduSessLog.Infow("CreateDedicatedQosQer: skipping default QoSData [QosId]", "qos_id", qosID)
 			continue
 		}
 
-		logger.PduSessLog.Infof("CreateDedicatedQosQer: processing dedicated QoSData [QosId=%s, 5QI=%d]", qosData.GetQosId(), qosData.GetVar5qi())
+		logger.PduSessLog.Infow("CreateDedicatedQosQer: processing dedicated QoSData [QosId, 5QI]", "qos_id", qosData.GetQosId(), "qi", qosData.GetVar5qi())
 
 		// Attempt to add a new QER in the UPF
 		if newQER, err := dpNode.UPF.AddQER(); err != nil {
 			// Error creating QER
-			logger.PduSessLog.Errorf("CreateDedicatedQosQer: AddQER failed for UE [%s], QoSId [%s], error: %v",
-				smContext.Supi, qosData.GetQosId(), err)
+			logger.PduSessLog.Errorw("CreateDedicatedQosQer: AddQER failed failed", "ue", smContext.Supi, "qos_id", qosData.GetQosId(), "error", err)
 			return nil, err
 		} else {
 			// Successfully created QER, set QFI
@@ -627,10 +621,9 @@ func (dpNode *DataPathNode) CreateDedicatedQosQer(smContext *SMContext) ([]*QER,
 				DLGate: GateOpen,
 			}
 			if newQER.GBR = BuildGBR(&qosData); newQER.GBR != nil {
-				logger.PduSessLog.Infof("CreateDedicatedQosQer: GBR set [UL=%d kbps, DL=%d kbps] for QoSId [%s]",
-					newQER.GBR.ULGBR, newQER.GBR.DLGBR, qosData.GetQosId())
+				logger.PduSessLog.Infow("CreateDedicatedQosQer: GBR set [UL kbps kbps]", "ul", newQER.GBR.ULGBR, "dl", newQER.GBR.DLGBR, "qos_id", qosData.GetQosId())
 			} else {
-				logger.PduSessLog.Infof("CreateDedicatedQosQer: no GBR configured for QoSId [%s]", qosData.GetQosId())
+				logger.PduSessLog.Infow("CreateDedicatedQosQer: no GBR configured", "qos_id", qosData.GetQosId())
 			}
 
 			// Set Maximum Bit Rate (MBR) if configured
@@ -649,15 +642,13 @@ func (dpNode *DataPathNode) CreateDedicatedQosQer(smContext *SMContext) ([]*QER,
 					ULMBR: util.BitRateTokbps(util.NormalizeBitRate(maxbrul)),
 					DLMBR: util.BitRateTokbps(util.NormalizeBitRate(maxbrdl)),
 				}
-				logger.PduSessLog.Infof("CreateDedicatedQosQer: MBR set [UL=%d kbps, DL=%d kbps]",
-					newQER.MBR.ULMBR, newQER.MBR.DLMBR)
+				logger.PduSessLog.Infow("CreateDedicatedQosQer: MBR set [UL kbps kbps]", "ul", newQER.MBR.ULMBR, "dl", newQER.MBR.DLMBR)
 			} else {
-				logger.PduSessLog.Infof("CreateDedicatedQosQer: no MBR configured for QoSId [%s]", qosData.GetQosId())
+				logger.PduSessLog.Infow("CreateDedicatedQosQer: no MBR configured", "qos_id", qosData.GetQosId())
 			}
 
 			// Log the created QER
-			logger.PduSessLog.Infof("CreateDedicatedQosQer: QER created [QER-ID=%d, QFI=%d] for UE [%s], QoSId [%s]",
-				newQER.QERID, newQER.QFI.QFI, smContext.Supi, qosData.GetQosId())
+			logger.PduSessLog.Infow("CreateDedicatedQosQer: QER created [QER-ID]", "qer_id", newQER.QERID, "qfi", newQER.QFI.QFI, "ue", smContext.Supi, "qos_id", qosData.GetQosId())
 
 			// Track the last created QER
 			createdQERs = append(createdQERs, newQER)
@@ -666,13 +657,12 @@ func (dpNode *DataPathNode) CreateDedicatedQosQer(smContext *SMContext) ([]*QER,
 
 	// If no dedicated QERs was created, log a warning
 	if len(createdQERs) == 0 {
-		logger.PduSessLog.Warnf("CreateDedicatedQosQer: no dedicated QER created for UE [%s]", smContext.Supi)
+		logger.PduSessLog.Warnw("CreateDedicatedQosQer: no dedicated QER created", "ue", smContext.Supi)
 		return nil, nil
 	}
 
 	// Log success with last created QER
-	logger.PduSessLog.Infof("CreateDedicatedQosQer: success, created %d QER(s) for UE [%s]",
-		len(createdQERs), smContext.Supi)
+	logger.PduSessLog.Infow("CreateDedicatedQosQer: success QER(s)", "created_qers_count", len(createdQERs), "ue", smContext.Supi)
 
 	return createdQERs, nil
 }
@@ -731,7 +721,7 @@ func (dpNode *DataPathNode) ActivateUpLinkPdr(smContext *SMContext, defQER *QER,
 			iface := nextULTunnel.DestEndPoint.UPF.GetInterface(models.UPINTERFACETYPE_N9, smContext.Dnn)
 
 			if upIP, err := iface.IP(smContext.SelectedPDUSessionType); err != nil {
-				logger.CtxLog.Errorf("activate UpLink PDR[%v] failed %v", name, err)
+				logger.CtxLog.Errorw("Activate UpLink PDR failed", "pdr", tossilog.Text(name), "error", err)
 				return err
 			} else {
 				ULFAR.ForwardingParameters.OuterHeaderCreation = &OuterHeaderCreation{
@@ -741,7 +731,7 @@ func (dpNode *DataPathNode) ActivateUpLinkPdr(smContext *SMContext, defQER *QER,
 				}
 			}
 		}
-		logger.CtxLog.Infof("activate UpLink PDR[%v]:[%v]", name, ULPDR)
+		logger.CtxLog.Infow("Activate UpLink PDR", "pdr", tossilog.Text(name), "ulpdr", tossilog.Text(ULPDR))
 	}
 	return nil
 }
@@ -760,7 +750,7 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 	}
 
 	for name, DLPDR := range curDLTunnel.PDR {
-		logger.CtxLog.Infof("activate Downlink PDR[%v]:[%v]", name, DLPDR)
+		logger.CtxLog.Infow("Activate Downlink PDR", "pdr", tossilog.Text(name), "dlpdr", tossilog.Text(DLPDR))
 		DLPDR.QER = append(DLPDR.QER, defQER)
 
 		// Attach a Usage Reporting Rule (URR) so a URR-capable UPF (e.g. eUPF)
@@ -791,14 +781,13 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 				threshold = quota // keep threshold <= remaining quota
 			}
 			if newURR, err := dpNode.UPF.AddURR(); err != nil {
-				logger.CtxLog.Errorln("failed to add URR to downlink PDR:", err)
+				logger.CtxLog.Errorw("Failed to add URR to downlink PDR", "error", err)
 			} else {
 				newURR.VolumeThreshold = threshold
 				newURR.VolumeQuota = quota
 				newURR.State = RULE_INITIAL
 				DLPDR.URR = newURR
-				logger.CtxLog.Infof("attached URR[%d] to downlink PDR[%d] supi=%s (cap=%d used=%d -> quota=%d threshold=%d)",
-					newURR.URRID, DLPDR.PDRID, smContext.Supi, volCap, used, quota, threshold)
+				logger.CtxLog.Infow("Attached URR to downlink PDR supi (cap used -> quota threshold)", "urr", newURR.URRID, "pdr", DLPDR.PDRID, "supi", smContext.Supi, "vol_cap", volCap, "used", used, "quota", quota, "threshold", threshold)
 			}
 		}
 
@@ -817,10 +806,10 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 
 		DLFAR := DLPDR.FAR
 
-		logger.PduSessLog.Debugln("current DP Node IP:", dpNode.UPF.NodeID.ResolveNodeIdToIp().String())
-		logger.PduSessLog.Debugln("before DLPDR OuterHeaderCreation")
+		logger.PduSessLog.Debugw("Current DP Node IP", "node_id", dpNode.UPF.NodeID.ResolveNodeIdToIp().String())
+		logger.PduSessLog.Debugw("Before DLPDR OuterHeaderCreation")
 		if nextDLDest := dpNode.Prev(); nextDLDest != nil {
-			logger.PduSessLog.Debugln("in DLPDR OuterHeaderCreation")
+			logger.PduSessLog.Debugw("In DLPDR OuterHeaderCreation")
 			nextDLTunnel := nextDLDest.DownLinkTunnel
 
 			DLFAR.ApplyAction = ApplyAction{
@@ -832,14 +821,14 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 			}
 
 			if nextDLDest.UPF == nil {
-				logger.CtxLog.Errorf("nextDLDest.UPF is nil, cannot proceed with Downlink PDR setup for node: %v", nextDLDest)
+				logger.CtxLog.Errorw("NextDLDest.UPF is nil, cannot proceed with Downlink PDR setup for node", "next_dl_dest", tossilog.Text(nextDLDest))
 				return fmt.Errorf("nextDLDest.UPF is nil")
 			}
 
 			iface = nextDLDest.UPF.GetInterface(models.UPINTERFACETYPE_N9, smContext.Dnn)
 
 			if upIP, err := iface.IP(smContext.SelectedPDUSessionType); err != nil {
-				logger.CtxLog.Errorf("activate Downlink PDR[%v] failed %v", name, err)
+				logger.CtxLog.Errorw("Activate Downlink PDR failed", "pdr", tossilog.Text(name), "error", err)
 				return err
 			} else {
 				DLFAR.ForwardingParameters = &ForwardingParameters{
@@ -867,7 +856,7 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 				dlOuterHeaderCreation.Ipv4Address = smContext.Tunnel.ANInformation.IPAddress.To4()
 			}
 		}
-		logger.CtxLog.Infof("activate Downlink PDR[%v]:[%v]", name, DLPDR)
+		logger.CtxLog.Infow("Activate Downlink PDR", "pdr", tossilog.Text(name), "dlpdr", tossilog.Text(DLPDR))
 	}
 	return nil
 }
@@ -876,7 +865,7 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 func (dataPath *DataPath) ActivateTunnelAndPDR(smContext *SMContext, precedence uint32) error {
 	// Check if UPF association is good
 	if err := dataPath.validateDataPathUpfStatus(); err != nil {
-		logger.PduSessLog.Errorln("one or more UPF in DataPath not associated")
+		logger.PduSessLog.Errorw("One or more UPF in DataPath not associated")
 		return err
 	}
 
@@ -885,7 +874,7 @@ func (dataPath *DataPath) ActivateTunnelAndPDR(smContext *SMContext, precedence 
 
 	// Allocate UL/DL PDRs for the Tunnels
 	if err := dataPath.ActivateUlDlTunnel(smContext); err != nil {
-		logger.PduSessLog.Errorf("activate UL/DL tunnel error %v", err.Error())
+		logger.PduSessLog.Errorw("Activate UL/DL tunnel failed", "error", err)
 		dataPath.DeactivateTunnelAndPDR(smContext)
 
 		return err
@@ -896,7 +885,7 @@ func (dataPath *DataPath) ActivateTunnelAndPDR(smContext *SMContext, precedence 
 		// Add flow QER
 		defQER, err := curDataPathNode.CreateSessRuleQer(smContext)
 		if err != nil {
-			logger.CtxLog.Errorf("failed to create session rule QER: %v", err)
+			logger.CtxLog.Errorw("Failed to create session rule QER", "qer", err)
 			// What the tunnels above allocated goes back. The caller refuses the session and never
 			// releases it, and releasing is the only thing that returns PDR, FAR and QER ids to
 			// the user plane's pools -- removing the SM context does not. A cause that repeats,
@@ -907,19 +896,19 @@ func (dataPath *DataPath) ActivateTunnelAndPDR(smContext *SMContext, precedence 
 			return err
 		}
 
-		logger.CtxLog.Debugln("calculate", curDataPathNode.UPF.PFCPAddr().String())
+		logger.CtxLog.Debugw("Calculate", "upf", curDataPathNode.UPF.PFCPAddr().String())
 
 		// Setup UpLink PDR
 		if curDataPathNode.UpLinkTunnel != nil {
 			if err := curDataPathNode.ActivateUpLinkPdr(smContext, defQER, precedence); err != nil {
-				logger.CtxLog.Errorf("failed to activate UpLink PDR for node %v: %+v", curDataPathNode.GetNodeIP(), err)
+				logger.CtxLog.Errorw("Failed to activate UpLink PDR", "node_ip", tossilog.Text(curDataPathNode.GetNodeIP()), "error", err)
 			}
 		}
 
 		// Setup DownLink PDR
 		if curDataPathNode.DownLinkTunnel != nil {
 			if err := curDataPathNode.ActivateDlLinkPdr(smContext, defQER, precedence, dataPath); err != nil {
-				logger.CtxLog.Errorf("activate DlLink PDR error %v", err.Error())
+				logger.CtxLog.Errorw("Activate DlLink PDR failed", "error", err)
 			}
 		}
 
@@ -943,7 +932,7 @@ func (dataPath *DataPath) ActivateTunnelAndPDR(smContext *SMContext, precedence 
 	}
 
 	dataPath.Activated = true
-	logger.CtxLog.Debugln("dataPath successfully activated")
+	logger.CtxLog.Debugw("DataPath successfully activated")
 	return nil
 }
 

@@ -7,8 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/Nnrf_NFDiscovery"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFDiscovery"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	smfContext "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 )

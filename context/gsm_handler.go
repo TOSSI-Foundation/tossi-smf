@@ -8,9 +8,10 @@ package context
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
 )
 
 func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage.PDUSessionEstablishmentRequest) error {
@@ -24,7 +25,7 @@ func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage
 	if req.PDUSessionType != nil {
 		requestedPDUSessionType := req.GetPDUSessionTypeValue()
 		if err := smContext.isAllowedPDUSessionType(requestedPDUSessionType); err != nil {
-			smContext.SubCtxLog.Errorf("%s", err)
+			smContext.SubCtxLog.Errorw("PDU session establishment request failed", "error", err)
 			return err
 		}
 	} else {
@@ -45,7 +46,7 @@ func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage
 
 	if smContext.SelectedPDUSessionType == 0 {
 		err := fmt.Errorf("selected PDU session type is not set")
-		smContext.SubCtxLog.Errorf("%s", err)
+		smContext.SubCtxLog.Errorw("PDU session establishment request failed", "error", err)
 		return err
 	}
 
@@ -54,94 +55,90 @@ func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage
 		protocolConfigurationOptions := nasConvert.NewProtocolConfigurationOptions()
 		unmarshalErr := protocolConfigurationOptions.UnMarshal(EPCOContents)
 		if unmarshalErr != nil {
-			smContext.SubGsmLog.Errorf("parsing PCO failed: %s", unmarshalErr)
+			smContext.SubGsmLog.Errorw("Parsing PCO failed", "error", unmarshalErr)
 		}
-		smContext.SubGsmLog.Infoln("protocol Configuration Options")
-		smContext.SubGsmLog.Infoln(protocolConfigurationOptions)
+		smContext.SubGsmLog.Infow("Protocol Configuration Options")
+		smContext.SubGsmLog.Infow("PDU session establishment request", "protocol_configuration_options", tossilog.Text(protocolConfigurationOptions))
 
 		// Send MTU to UE always even if UE does not request it.
 		// Preconfiguring MTU request flag.
 		smContext.ProtocolConfigurationOptions.IPv4LinkMTURequest = true
 
 		for _, container := range protocolConfigurationOptions.ProtocolOrContainerList {
-			smContext.SubGsmLog.Debugln("Container ID:", container.ProtocolOrContainerID)
-			smContext.SubGsmLog.Debugln("Container Length:", container.LengthOfContents)
+			smContext.SubGsmLog.Debugw("Container ID", "protocol_or_container_id", tossilog.Lazy(container.ProtocolOrContainerID))
+			smContext.SubGsmLog.Debugw("Container Length", "length_of_contents", tossilog.Lazy(container.LengthOfContents))
 			switch container.ProtocolOrContainerID {
 			case nasMessage.PCSCFIPv6AddressRequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type PCSCFIPv6AddressRequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type PCSCFIPv6AddressRequestUL")
 			case nasMessage.IMCNSubsystemSignalingFlagUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type IMCNSubsystemSignalingFlagUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type IMCNSubsystemSignalingFlagUL")
 			case nasMessage.DNSServerIPv6AddressRequestUL:
 				smContext.ProtocolConfigurationOptions.DNSIPv6Request = true
 			case nasMessage.NotSupportedUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type NotSupportedUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type NotSupportedUL")
 			case nasMessage.MSSupportOfNetworkRequestedBearerControlIndicatorUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type MSSupportOfNetworkRequestedBearerControlIndicatorUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type MSSupportOfNetworkRequestedBearerControlIndicatorUL")
 			case nasMessage.DSMIPv6HomeAgentAddressRequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type DSMIPv6HomeAgentAddressRequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type DSMIPv6HomeAgentAddressRequestUL")
 			case nasMessage.DSMIPv6HomeNetworkPrefixRequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type DSMIPv6HomeNetworkPrefixRequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type DSMIPv6HomeNetworkPrefixRequestUL")
 			case nasMessage.DSMIPv6IPv4HomeAgentAddressRequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type DSMIPv6IPv4HomeAgentAddressRequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type DSMIPv6IPv4HomeAgentAddressRequestUL")
 			case nasMessage.IPAddressAllocationViaNASSignallingUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type IPAddressAllocationViaNASSignallingUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type IPAddressAllocationViaNASSignallingUL")
 			case nasMessage.IPv4AddressAllocationViaDHCPv4UL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type IPv4AddressAllocationViaDHCPv4UL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type IPv4AddressAllocationViaDHCPv4UL")
 			case nasMessage.PCSCFIPv4AddressRequestUL:
 				smContext.ProtocolConfigurationOptions.PCSCFIPv4Request = true
-				smContext.SubGsmLog.Infoln("PCSCFIPv4AddressRequestUL has been set true")
+				smContext.SubGsmLog.Infow("PCSCFIPv4AddressRequestUL has been set true")
 			case nasMessage.DNSServerIPv4AddressRequestUL:
 				smContext.ProtocolConfigurationOptions.DNSIPv4Request = true
 			case nasMessage.MSISDNRequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type MSISDNRequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type MSISDNRequestUL")
 			case nasMessage.IFOMSupportRequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type IFOMSupportRequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type IFOMSupportRequestUL")
 			case nasMessage.MSSupportOfLocalAddressInTFTIndicatorUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type MSSupportOfLocalAddressInTFTIndicatorUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type MSSupportOfLocalAddressInTFTIndicatorUL")
 			case nasMessage.PCSCFReSelectionSupportUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type PCSCFReSelectionSupportUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type PCSCFReSelectionSupportUL")
 			case nasMessage.NBIFOMRequestIndicatorUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type NBIFOMRequestIndicatorUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type NBIFOMRequestIndicatorUL")
 			case nasMessage.NBIFOMModeUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type NBIFOMModeUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type NBIFOMModeUL")
 			case nasMessage.NonIPLinkMTURequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type NonIPLinkMTURequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type NonIPLinkMTURequestUL")
 			case nasMessage.APNRateControlSupportIndicatorUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type APNRateControlSupportIndicatorUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type APNRateControlSupportIndicatorUL")
 			case nasMessage.UEStatus3GPPPSDataOffUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type UEStatus3GPPPSDataOffUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type UEStatus3GPPPSDataOffUL")
 			case nasMessage.ReliableDataServiceRequestIndicatorUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type ReliableDataServiceRequestIndicatorUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type ReliableDataServiceRequestIndicatorUL")
 			case nasMessage.AdditionalAPNRateControlForExceptionDataSupportIndicatorUL:
-				smContext.SubGsmLog.Infoln(
-					"Didn't Implement container type AdditionalAPNRateControlForExceptionDataSupportIndicatorUL",
-				)
+				smContext.SubGsmLog.Infow("Didn't Implement container type AdditionalAPNRateControlForExceptionDataSupportIndicatorUL")
 			case nasMessage.PDUSessionIDUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type PDUSessionIDUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type PDUSessionIDUL")
 			case nasMessage.EthernetFramePayloadMTURequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type EthernetFramePayloadMTURequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type EthernetFramePayloadMTURequestUL")
 			case nasMessage.UnstructuredLinkMTURequestUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type UnstructuredLinkMTURequestUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type UnstructuredLinkMTURequestUL")
 			case nasMessage.I5GSMCauseValueUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type 5GSMCauseValueUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type 5GSMCauseValueUL")
 			case nasMessage.QoSRulesWithTheLengthOfTwoOctetsSupportIndicatorUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type QoSRulesWithTheLengthOfTwoOctetsSupportIndicatorUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type QoSRulesWithTheLengthOfTwoOctetsSupportIndicatorUL")
 			case nasMessage.QoSFlowDescriptionsWithTheLengthOfTwoOctetsSupportIndicatorUL:
-				smContext.SubGsmLog.Infoln(
-					"Didn't Implement container type QoSFlowDescriptionsWithTheLengthOfTwoOctetsSupportIndicatorUL",
-				)
+				smContext.SubGsmLog.Infow("Didn't Implement container type QoSFlowDescriptionsWithTheLengthOfTwoOctetsSupportIndicatorUL")
 			case nasMessage.LinkControlProtocolUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type LinkControlProtocolUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type LinkControlProtocolUL")
 			case nasMessage.PushAccessControlProtocolUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type PushAccessControlProtocolUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type PushAccessControlProtocolUL")
 			case nasMessage.ChallengeHandshakeAuthenticationProtocolUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type ChallengeHandshakeAuthenticationProtocolUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type ChallengeHandshakeAuthenticationProtocolUL")
 			case nasMessage.InternetProtocolControlProtocolUL:
-				smContext.SubGsmLog.Infoln("Didn't Implement container type InternetProtocolControlProtocolUL")
+				smContext.SubGsmLog.Infow("Didn't Implement container type InternetProtocolControlProtocolUL")
 			case nasMessage.IPv4LinkMTURequestUL:
-				smContext.SubGsmLog.Infoln("IPv4LinkMTURequestUL received")
+				smContext.SubGsmLog.Infow("IPv4LinkMTURequestUL received")
 			default:
-				smContext.SubGsmLog.Infof("Unknown Container ID [%d]", container.ProtocolOrContainerID)
+				smContext.SubGsmLog.Infow("Unknown Container ID", "protocol_or_container_id", container.ProtocolOrContainerID)
 			}
 		}
 	}
@@ -150,7 +147,7 @@ func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage
 }
 
 func (smContext *SMContext) HandlePDUSessionReleaseRequest(req *nasMessage.PDUSessionReleaseRequest) {
-	smContext.SubGsmLog.Infof("Handle Pdu Session Release Request")
+	smContext.SubGsmLog.Infow("Handle Pdu Session Release Request")
 
 	// Retrieve PTI (Procedure transaction identity)
 	smContext.Pti = req.GetPTI()
@@ -158,6 +155,6 @@ func (smContext *SMContext) HandlePDUSessionReleaseRequest(req *nasMessage.PDUSe
 	// Release UE IP Addr
 	err := smContext.ReleaseUeIpAddr()
 	if err != nil {
-		smContext.SubGsmLog.Errorf("release UE IP Addr failed: %s", err)
+		smContext.SubGsmLog.Errorw("Release UE IP Addr failed", "error", err)
 	}
 }

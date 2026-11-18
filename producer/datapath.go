@@ -5,6 +5,7 @@
 package producer
 
 import (
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 	"github.com/omec-project/smf/pfcp/message"
@@ -72,13 +73,13 @@ func SendPFCPRules(smContext *context.SMContext) {
 			err := message.SendPfcpSessionEstablishmentRequest(
 				pfcp.nodeID, smContext, pfcp.pdrList, pfcp.farList, nil, pfcp.qerList, pfcp.port)
 			if err != nil {
-				logger.PduSessLog.Errorf("send pfcp session establishment request failed: %v for UPF[%v, %v]: ", err, pfcp.nodeID, pfcp.nodeID.ResolveNodeIdToIp())
+				logger.PduSessLog.Errorw("PFCP session establishment request not sent to the UPF", "error", err, "upf", tossilog.Text(pfcp.nodeID), "upf_ip", tossilog.Text(pfcp.nodeID.ResolveNodeIdToIp()))
 			}
 		} else {
 			err := message.SendPfcpSessionModificationRequest(
 				pfcp.nodeID, smContext, pfcp.pdrList, pfcp.farList, nil, pfcp.qerList, nil, nil, nil, pfcp.port)
 			if err != nil {
-				logger.PduSessLog.Errorf("send pfcp session modification request failed: %v for UPF[%v, %v]: ", err, pfcp.nodeID, pfcp.nodeID.ResolveNodeIdToIp())
+				logger.PduSessLog.Errorw("PFCP session modification request not sent to the UPF", "error", err, "upf", tossilog.Text(pfcp.nodeID), "upf_ip", tossilog.Text(pfcp.nodeID.ResolveNodeIdToIp()))
 			}
 		}
 	}

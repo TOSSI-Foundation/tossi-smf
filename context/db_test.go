@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Shiva-Marshall/Tossi-libs/util/mongoapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
 	"github.com/omec-project/smf/factory"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )

@@ -6,6 +6,7 @@ package transaction
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"runtime/debug"
 	"sync/atomic"
 	"time"
@@ -109,13 +110,13 @@ func NewTransaction(req, rsp any, msgType svcmsgtypes.SmfMsgType) *Transaction {
 	}
 
 	t.initLogTags()
-	t.TxnFsmLog.Debugf("new txn created")
+	t.TxnFsmLog.Debugw("New txn created")
 	return t
 }
 
 func (t *Transaction) TransactionEnd() {
 	t.endTime = time.Now()
-	t.TxnFsmLog.Infof("txn ended, execution time [%v]", t.endTime.Sub(t.startTime))
+	t.TxnFsmLog.Infow("Txn ended, execution time", "end_time", tossilog.Text(t.endTime.Sub(t.startTime)))
 }
 
 type TxnBus []*Transaction
@@ -174,7 +175,7 @@ func (t *Transaction) StartTxnLifeCycle(fsm txnFsm) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			t.Err = fmt.Errorf("panic in transaction lifecycle: %v", recovered)
-			t.TxnFsmLog.Errorf("panic in transaction lifecycle: %v\n%s", recovered, debug.Stack())
+			t.TxnFsmLog.Errorw("Panic in transaction lifecycle", "recovered", tossilog.Text(recovered), "stack", debug.Stack())
 			select {
 			case t.Status <- false:
 			default:
@@ -187,9 +188,9 @@ func (t *Transaction) StartTxnLifeCycle(fsm txnFsm) {
 
 	for {
 		currEvent := nextEvent
-		t.TxnFsmLog.Debugf("processing event[%v]", currEvent.String())
+		t.TxnFsmLog.Debugw("Processing event", "curr_event", currEvent.String())
 		if nextEvent, err = TxnFsmHandler[currEvent](t); err != nil {
-			t.TxnFsmLog.Errorf("TxnFsm Error, Stage[%s] Err[%v]", currEvent.String(), err.Error())
+			t.TxnFsmLog.Errorw("TxnFsm Error, Stage failed", "curr_event", currEvent.String(), "error", err)
 		}
 
 		// Current active txn is over, Schedule Next Txn if available
@@ -203,7 +204,7 @@ func (t *Transaction) StartTxnLifeCycle(fsm txnFsm) {
 		// Note- Pipelined Txn will not get chance to run immediately,
 		// so they shall exit FSM and shall wait to run in TxnBus
 		if nextEvent == TxnEventExit || nextEvent == TxnEventQueue {
-			t.TxnFsmLog.Debugf("TxnFsm [%v]", nextEvent.String())
+			t.TxnFsmLog.Debugw("TxnFsm", "txn_fsm", nextEvent.String())
 			return
 		}
 	}

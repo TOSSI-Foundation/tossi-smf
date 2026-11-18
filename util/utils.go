@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/logger"
 )
 
@@ -113,10 +113,10 @@ func CreatePayloadTempFile(payload []byte) (*os.File, error) {
 	cleanup := func() {
 		name := tmpFile.Name()
 		if closeErr := tmpFile.Close(); closeErr != nil {
-			logger.ConsumerLog.Errorf("temp file close failed: %+v", closeErr)
+			logger.ConsumerLog.Errorw("Temp file close failed", "error", closeErr)
 		}
 		if removeErr := os.Remove(name); removeErr != nil {
-			logger.ConsumerLog.Errorf("temp file remove failed: %+v", removeErr)
+			logger.ConsumerLog.Errorw("Temp file remove failed", "error", removeErr)
 		}
 	}
 	if _, err = tmpFile.Write(payload); err != nil {
@@ -185,9 +185,9 @@ func cleanupMultipartTempFile(file *os.File, visited map[string]struct{}) {
 	visited[name] = struct{}{}
 
 	if err := file.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
-		logger.ConsumerLog.Errorf("temp file close failed: %+v", err)
+		logger.ConsumerLog.Errorw("Temp file close failed", "error", err)
 	}
 	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-		logger.ConsumerLog.Errorf("temp file remove failed: %+v", err)
+		logger.ConsumerLog.Errorw("Temp file remove failed", "error", err)
 	}
 }

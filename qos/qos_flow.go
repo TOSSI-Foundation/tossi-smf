@@ -6,13 +6,14 @@ package qos
 
 import (
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"maps"
 	"strconv"
 	"strings"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasMessage"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/logger"
 )
 
@@ -106,7 +107,7 @@ func ParseQosFlowId(qosId string) (uint8, error) {
 func GetQosFlowIdFromQosId(qosId string) uint8 {
 	id, err := strconv.Atoi(qosId)
 	if err != nil {
-		logger.CtxLog.Errorf("string can not be converted to integer: %+v", err)
+		logger.CtxLog.Errorw("String can not be converted to integer", "error", err)
 		return 0
 	} else {
 		return uint8(id)
@@ -127,24 +128,24 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 	// Handle PCC rule deletions if QoS flow updates are nil
 	// ===============================
 	if smPolicyUpdates == nil || smPolicyUpdates.QosFlowUpdate == nil {
-		logger.QosLog.Warn("QosFlowUpdate is nil, processing PCC rule deletions only")
+		logger.QosLog.Warnw("QosFlowUpdate is nil, processing PCC rule deletions only")
 
 		if smPolicyUpdates != nil && smPolicyUpdates.PccRuleUpdate != nil {
-			logger.QosLog.Warn("smPolicyUpdates or QosFlowUpdate is nil, processing PCC rule deletions only")
+			logger.QosLog.Warnw("SmPolicyUpdates or QosFlowUpdate is nil, processing PCC rule deletions only")
 
 			for pccRuleID := range smPolicyUpdates.PccRuleUpdate.del {
-				logger.QosLog.Infof("Processing deletion for PCC rule ID: %s", pccRuleID)
+				logger.QosLog.Infow("Processing deletion for PCC rule ID", "pcc_rule", pccRuleID)
 
 				// Range-checked before narrowing, like every other identifier here. The check
 				// for zero came after the conversion, so 256 was caught and 257 was not: it
 				// arrived as 1 and told the UE to drop whatever flow 1 is on this session.
 				qfi, err := ParseQosFlowId(pccRuleID)
 				if err != nil {
-					logger.QosLog.Errorf("PCC rule %q names no usable flow identifier (%v); the UE is not told to drop it", pccRuleID, err)
+					logger.QosLog.Errorw("PCC rule names no usable flow identifier; the UE is not told to drop it", "pcc_rule", pccRuleID, "error", err)
 					continue
 				}
 
-				logger.QosLog.Infof("Deleting QoS Flow Description for QFI=%d (from PCC rule %s)", qfi, pccRuleID)
+				logger.QosLog.Infow("Deleting QoS Flow Description (from PCC rule)", "qfi", qfi, "pcc_rule", pccRuleID)
 
 				// Build delete QoS Flow Description
 				QFDescriptions.BuildDelQosFlowDescFromQoSDesc(qfi)
@@ -152,9 +153,9 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 			}
 
 			if hasUpdates {
-				logger.QosLog.Infof("Completed building delete QoS flow descriptions for %d PCC rules", len(smPolicyUpdates.PccRuleUpdate.del))
+				logger.QosLog.Infow("Completed building delete QoS flow descriptions for PCC rules", "del_count", len(smPolicyUpdates.PccRuleUpdate.del))
 			} else {
-				logger.QosLog.Warn("No QoS flow deletions were processed")
+				logger.QosLog.Warnw("No QoS flow deletions were processed")
 			}
 		}
 	}
@@ -166,9 +167,9 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 		qosFlowUpdate := smPolicyUpdates.QosFlowUpdate
 		// Add QoS flows
 		if len(qosFlowUpdate.add) > 0 {
-			logger.QosLog.Infof("Processing %d QoS flows to add", len(qosFlowUpdate.add))
+			logger.QosLog.Infow("Processing QoS flows to add", "add_count", len(qosFlowUpdate.add))
 			for name, qosFlow := range qosFlowUpdate.add {
-				logger.QosLog.Infof("Adding QoS Flow Description [%v]", name)
+				logger.QosLog.Infow("Adding QoS Flow Description", "name", tossilog.Text(name))
 
 				if QFDescriptions.BuildAddQosFlowDescFromQoSDesc(qosFlow) {
 					hasUpdates = true
@@ -178,9 +179,9 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 
 		// Modify QoS flows
 		if len(qosFlowUpdate.mod) > 0 {
-			logger.QosLog.Infof("Processing %d QoS flows to modify", len(qosFlowUpdate.mod))
+			logger.QosLog.Infow("Processing QoS flows to modify", "mod_count", len(qosFlowUpdate.mod))
 			for name, qosFlow := range qosFlowUpdate.mod {
-				logger.QosLog.Infof("Modifying QoS Flow Description [%v]", name)
+				logger.QosLog.Infow("Modifying QoS Flow Description", "name", tossilog.Text(name))
 
 				if QFDescriptions.BuildModQosFlowDescFromQoSDesc(qosFlow) {
 					hasUpdates = true
@@ -190,7 +191,7 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 
 		// Delete QoS flows
 		if len(qosFlowUpdate.del) > 0 {
-			logger.QosLog.Infof("Processing %d QoS flows to delete", len(qosFlowUpdate.del))
+			logger.QosLog.Infow("Processing QoS flows to delete", "del_count", len(qosFlowUpdate.del))
 			for key, deleted := range qosFlowUpdate.del {
 				// The entry carries the flow's own identifier, resolved from committed data when
 				// the update was built. The key is the fallback, and it is only an identifier for
@@ -205,11 +206,11 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 
 				qfi, err := ParseQosFlowId(identifier)
 				if err != nil {
-					logger.QosLog.Errorf("deleted QoS data %q carries no usable flow identifier (%v); the UE is not told to drop it", key, err)
+					logger.QosLog.Errorw("Deleted QoS data carries no usable flow identifier; the UE is not told to drop it", "key", key, "error", err)
 					continue
 				}
 
-				logger.QosLog.Infof("Deleting QoS Flow Description [QFI=%v]", qfi)
+				logger.QosLog.Infow("Deleting QoS Flow Description [QFI]", "qfi", tossilog.Text(qfi))
 				QFDescriptions.BuildDelQosFlowDescFromQoSDesc(qfi)
 				hasUpdates = true
 			}
@@ -223,9 +224,9 @@ func BuildAuthorizedQosFlowDescriptions(smPolicyUpdates *PolicyUpdate) *QosFlowD
 
 	// Logging summary
 	if !hasUpdates {
-		logger.QosLog.Warn("No valid QoS flow updates processed, returning empty QoS flow descriptions")
+		logger.QosLog.Warnw("No valid QoS flow updates processed, returning empty QoS flow descriptions")
 	} else {
-		logger.QosLog.Infof("Built QoS flow descriptions with %d bytes of content", QFDescriptions.IeLen)
+		logger.QosLog.Infow("Built QoS flow descriptions with bytes of content", "ie_len", QFDescriptions.IeLen)
 	}
 
 	return &QFDescriptions
@@ -276,7 +277,7 @@ func (q *QosFlowsUpdate) GetDeleted() map[string]*models.QosData {
 
 func (d *QosFlowDescriptionsAuthorized) BuildAddQosFlowDescFromQoSDesc(qosData *models.QosData) bool {
 	if qosData == nil {
-		logger.QosLog.Warn("skipping nil QoS flow description")
+		logger.QosLog.Warnw("Skipping nil QoS flow description")
 		return false
 	}
 
@@ -286,7 +287,7 @@ func (d *QosFlowDescriptionsAuthorized) BuildAddQosFlowDescFromQoSDesc(qosData *
 	// modifications by construction.
 	qfi, err := ParseQosFlowId(qosData.GetQosId())
 	if err != nil {
-		logger.QosLog.Errorf("not telling the UE to create QoS flow %q: %v", qosData.GetQosId(), err)
+		logger.QosLog.Errorw("Not telling the UE to create QoS flow", "qos_id", qosData.GetQosId(), "error", err)
 
 		return false
 	}
@@ -337,7 +338,7 @@ func (d *QosFlowDescriptionsAuthorized) BuildAddQosFlowDescFromQoSDesc(qosData *
 // Only parameters that are present and need to be modified are added.
 func (d *QosFlowDescriptionsAuthorized) BuildModQosFlowDescFromQoSDesc(qosData *models.QosData) bool {
 	if qosData == nil {
-		logger.QosLog.Warn("skipping nil QoS flow description")
+		logger.QosLog.Warnw("Skipping nil QoS flow description")
 		return false
 	}
 
@@ -347,7 +348,7 @@ func (d *QosFlowDescriptionsAuthorized) BuildModQosFlowDescFromQoSDesc(qosData *
 	// modifications by construction.
 	qfi, err := ParseQosFlowId(qosData.GetQosId())
 	if err != nil {
-		logger.QosLog.Errorf("not telling the UE to modify QoS flow %q: %v", qosData.GetQosId(), err)
+		logger.QosLog.Errorw("Not telling the UE to modify QoS flow", "qos_id", qosData.GetQosId(), "error", err)
 
 		return false
 	}
@@ -359,7 +360,7 @@ func (d *QosFlowDescriptionsAuthorized) BuildModQosFlowDescFromQoSDesc(qosData *
 
 	// Operation Code
 	qfd.SetQoSFlowDescOpCode(QFDOpModify)
-	logger.QosLog.Infof("OpCode after setting: 0x%02x", qfd.OpCode)
+	logger.QosLog.Infow("OpCode after setting: 0x", "op_code", fmt.Sprintf("%x", qfd.OpCode))
 
 	// Modify Params - only add parameters that need to be modified
 	// 5QI (if changed)
@@ -400,25 +401,25 @@ func (d *QosFlowDescriptionsAuthorized) BuildModQosFlowDescFromQoSDesc(qosData *
 // for the "delete existing QoS flow" operation, for a given QFI.
 // Unlike Add/Modify, no parameters are included in the delete operation.
 func (d *QosFlowDescriptionsAuthorized) BuildDelQosFlowDescFromQoSDesc(qfi uint8) {
-	logger.QosLog.Infof("Building Delete QoS Flow Description for QFI=%d", qfi)
+	logger.QosLog.Infow("Building Delete QoS Flow Description", "qfi", qfi)
 
 	qfd := QoSFlowDescription{QFDLen: QFDFixLen}
 
 	// Set QFI
 	qfd.SetQoSFlowDescQfi(qfi)
-	logger.QosLog.Infof("Set QFI=%d in QoSFlowDescription", qfi)
+	logger.QosLog.Infow("Set QFI in QoSFlowDescription", "qfi", qfi)
 
 	// Operation Code = Delete existing QoS flow description
 	qfd.SetQoSFlowDescOpCode(QFDOpDelete)
-	logger.QosLog.Infof("Set Operation Code = Delete (%d)", QFDOpDelete)
+	logger.QosLog.Infow("Set Operation Code = Delete", "qfd_op_delete", QFDOpDelete)
 
 	// No parameters, E-bit must be 0
 	qfd.SetQFDEBitDeleteExistingQFD()
-	logger.QosLog.Infof("Set E-bit for delete existing QoS Flow Description")
+	logger.QosLog.Infow("Set E-bit for delete existing QoS Flow Description")
 
 	// Append to list
 	d.AddQFD(&qfd)
-	logger.QosLog.Infof("Appended Delete QoS Flow Description for QFI=%d to QFDescriptions list; current total=%d", qfi, len(d.Content))
+	logger.QosLog.Infow("Appended Delete QoS Flow Description to QFDescriptions list; current total", "qfi", qfi, "content_count", len(d.Content))
 }
 
 func getNullableString(value openapi.NullableString) (string, bool) {
@@ -449,7 +450,7 @@ func getNullableString(value openapi.NullableString) (string, bool) {
 func isZeroBitRate(sBitRate string) bool {
 	fields := strings.Fields(sBitRate)
 	if len(fields) < 2 {
-		logger.QosLog.Errorf("bitrate is zero [%v]", sBitRate)
+		logger.QosLog.Errorw("Bitrate is zero", "s_bit_rate", tossilog.Text(sBitRate))
 		return true
 	}
 	rate, err := strconv.ParseFloat(fields[0], 64)
@@ -459,13 +460,13 @@ func isZeroBitRate(sBitRate string) bool {
 func GetBitRate(sBitRate string) (val uint16, unit uint8) {
 	sl := strings.Fields(sBitRate)
 	if len(sl) < 2 {
-		logger.QosLog.Errorf("invalid bit rate [%v]", sBitRate)
+		logger.QosLog.Errorw("Invalid bit rate", "s_bit_rate", tossilog.Text(sBitRate))
 		return 0, QFBitRate1Mbps
 	}
 
 	// rate
 	if rate, err := strconv.ParseFloat(sl[0], 64); err != nil {
-		logger.QosLog.Errorf("invalid bit rate [%v]", sBitRate)
+		logger.QosLog.Errorw("Invalid bit rate", "s_bit_rate", tossilog.Text(sBitRate))
 	} else {
 		val = uint16(rate)
 	}
@@ -678,17 +679,17 @@ func GetQosDataChanges(qf1, qf2 *models.QosData) bool {
 
 func GetQoSDataFromPolicyDecision(smPolicyDecision *models.SmPolicyDecision, refQosData string) *models.QosData {
 	if smPolicyDecision == nil {
-		logger.PduSessLog.Errorln("smPolicyDecision is nil")
+		logger.PduSessLog.Errorw("SmPolicyDecision is nil")
 		return nil
 	}
 	if !smPolicyDecision.HasQosDecs() {
-		logger.PduSessLog.Errorln("QosDecs map is nil")
+		logger.PduSessLog.Errorw("QosDecs map is nil")
 		return nil
 	}
 	qosDecMap := smPolicyDecision.GetQosDecs()
 	qosData, exists := qosDecMap[refQosData]
 	if !exists {
-		logger.PduSessLog.Errorf("QoS Data [%s] not found in QosDecs", refQosData)
+		logger.PduSessLog.Errorw("QoS Data not found in QosDecs", "ref_qos_data", refQosData)
 		return nil
 	}
 	return &qosData
@@ -700,7 +701,7 @@ func (upd *QosFlowsUpdate) GetAddQosFlowUpdate() map[string]*models.QosData {
 
 func GetDefaultQoSDataFromPolicyDecision(smPolicyDecision *models.SmPolicyDecision) *models.QosData {
 	for id, qosData := range smPolicyDecision.GetQosDecs() {
-		logger.QosLog.Infof("QoSData ID=%s, DefQosFlowIndication=%v, 5QI=%d", id, qosData.GetDefQosFlowIndication(), qosData.GetVar5qi())
+		logger.QosLog.Infow("QoSData ID, 5QI", "id", id, "def_qos_flow_indication", tossilog.Text(qosData.GetDefQosFlowIndication()), "qi", qosData.GetVar5qi())
 		if qosData.GetDefQosFlowIndication() {
 			return &qosData
 		}
@@ -709,7 +710,7 @@ func GetDefaultQoSDataFromPolicyDecision(smPolicyDecision *models.SmPolicyDecisi
 	// Reported, not fatal. A decision with no default flow is a decision this SMF cannot build a
 	// session from, and the caller says so for that session -- ending the process takes down every
 	// other session with it.
-	logger.QosLog.Errorln("default Qos Data not received from PCF")
+	logger.QosLog.Errorw("Default Qos Data not received from PCF")
 
 	return nil
 }

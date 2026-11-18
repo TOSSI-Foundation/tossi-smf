@@ -6,10 +6,10 @@ package context
 import (
 	"testing"
 
-	"github.com/Shiva-Marshall/Tossi-libs/ngap/aper"
-	"github.com/Shiva-Marshall/Tossi-libs/ngap/ngapType"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/ngap/aper"
+	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapType"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/omec-project/smf/qos"
 	"go.uber.org/zap"
 )
@@ -349,8 +349,8 @@ func TestReleaseOnlyAlsoReleasesTheFlowsTheDecisionWithdraws(t *testing.T) {
 		ctx.SmPolicyData.SmCtxtQosData.QosData,
 	)
 
-	// And a PCC rule with no identity, which is what puts this decision on the release-only path.
-	decision := &models.SmPolicyDecision{PccRules: map[string]models.PccRule{"": {}}}
+	// And an empty PCC rule map, which is what puts this decision on the release-only path.
+	decision := &models.SmPolicyDecision{PccRules: map[string]models.PccRule{}}
 	ctx.SmPolicyUpdates[0].SmPolicyDecision = decision
 
 	encoded, err := BuildPDUSessionResourceModifyRequestTransfer(ctx)
@@ -372,8 +372,42 @@ func TestReleaseOnlyAlsoReleasesTheFlowsTheDecisionWithdraws(t *testing.T) {
 		t.Errorf("QFI 7 is not released; its bearer stays up at the radio with no rule behind it (released: %v)", seen)
 	}
 
-	if !seen[1] {
-		t.Errorf("the default flow is no longer released on this path (released: %v)", seen)
+	if seen[1] {
+		t.Errorf("the default flow is released; the radio refuses that and drops the UE (released: %v)", seen)
+	}
+}
+
+// The live call of 2026-10-30 11:06: the PCF withdrew the voice rule (sent as null) and its flow
+// QFI 2. The request asked the radio to release QFI 1 and QFI 2, the CU answered "tries to remove
+// 2 from 2 existing QoS flows" and released the UE. Only the voice flow may be released, and
+// nothing may be added.
+func TestADeletedPccRuleReleasesOnlyItsFlow(t *testing.T) {
+	ctx := modifyingContext(t, nil)
+
+	ctx.SmPolicyData.SmCtxtQosData.QosData["2"] = &models.QosData{QosId: "2", Var5qi: openapi.PtrInt32(1)}
+	ctx.SmPolicyUpdates[0].QosFlowUpdate = qos.GetQosFlowDescUpdate(
+		map[string]models.QosData{"1": *ctx.SmPolicyData.SmCtxtQosData.QosData["1"], "2": {}},
+		ctx.SmPolicyData.SmCtxtQosData.QosData,
+	)
+	ctx.SmPolicyUpdates[0].SmPolicyDecision = &models.SmPolicyDecision{
+		PccRules: map[string]models.PccRule{"2": {}},
+	}
+
+	encoded, err := BuildPDUSessionResourceModifyRequestTransfer(ctx)
+	if err != nil {
+		t.Fatalf("build failed: %v", err)
+	}
+
+	list := decodeReleaseList(t, encoded)
+	if list == nil {
+		t.Fatal("no release list in the request; the voice bearer stays up at the radio")
+	}
+	if len(list.List) != 1 || list.List[0].QosFlowIdentifier.Value != 2 {
+		t.Errorf("want only QFI 2 released, got %+v", list.List)
+	}
+
+	if added := decodeModifyRequest(t, encoded); added != nil {
+		t.Errorf("a pure deletion asks the radio to add or modify %d flow(s)", len(added.List))
 	}
 }
 

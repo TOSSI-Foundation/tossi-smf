@@ -18,14 +18,14 @@ import (
 	"syscall"
 	"time"
 
-	nasLogger "github.com/Shiva-Marshall/Tossi-libs/nas/logger"
-	ngapLogger "github.com/Shiva-Marshall/Tossi-libs/ngap/logger"
-	openapiLogger "github.com/Shiva-Marshall/Tossi-libs/openapi/logger"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/nfConfigApi"
-	nrfCache "github.com/Shiva-Marshall/Tossi-libs/openapi/nrfcache"
-	"github.com/Shiva-Marshall/Tossi-libs/util/http2_util"
-	utilLogger "github.com/Shiva-Marshall/Tossi-libs/util/logger"
+	nasLogger "github.com/TOSSI-Foundation/Tossi-libs/nas/logger"
+	ngapLogger "github.com/TOSSI-Foundation/Tossi-libs/ngap/logger"
+	openapiLogger "github.com/TOSSI-Foundation/Tossi-libs/openapi/logger"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
+	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
+	"github.com/TOSSI-Foundation/Tossi-libs/util/http2_util"
+	utilLogger "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"github.com/omec-project/smf/callback"
 	"github.com/omec-project/smf/consumer"
 	smfContext "github.com/omec-project/smf/context"
@@ -41,6 +41,7 @@ import (
 	"github.com/omec-project/smf/pfcp/udp"
 	"github.com/omec-project/smf/pfcp/upf"
 	"github.com/omec-project/smf/polling"
+	"github.com/omec-project/smf/producer"
 	"github.com/urfave/cli/v3"
 )
 
@@ -81,7 +82,7 @@ func (smf *SMF) Initialize(c *cli.Command) error {
 
 	absPath, err := filepath.Abs(config.cfg)
 	if err != nil {
-		logger.CfgLog.Errorln(err)
+		logger.CfgLog.Errorw("Initialize failed", "error", err)
 		return err
 	}
 
@@ -93,7 +94,7 @@ func (smf *SMF) Initialize(c *cli.Command) error {
 
 	ueRoutingPath, err := filepath.Abs(config.uerouting)
 	if err != nil {
-		logger.CfgLog.Errorln(err)
+		logger.CfgLog.Errorw("Initialize failed", "error", err)
 		return err
 	}
 
@@ -114,7 +115,7 @@ func (smf *SMF) Initialize(c *cli.Command) error {
 		go func() {
 			err := http.ListenAndServe(addr, nil)
 			if err != nil {
-				logger.InitLog.Warnf("start profiling server failed: %+v", err)
+				logger.InitLog.Warnw("Start profiling server failed", "error", err)
 			}
 		}()
 	}
@@ -124,7 +125,7 @@ func (smf *SMF) Initialize(c *cli.Command) error {
 func (smf *SMF) setLogLevel() {
 	cfgLogger := factory.SmfConfig.Logger
 	if cfgLogger == nil {
-		logger.InitLog.Warnln("SMF config without log level setting, defaulting to `info`")
+		logger.InitLog.Warnw("SMF config without log level setting, defaulting to `info`")
 		return
 	}
 
@@ -136,13 +137,13 @@ func (smf *SMF) setLogLevel() {
 }
 
 func (smf *SMF) Start() {
-	logger.InitLog.Infoln("SMF app initialising")
+	logger.InitLog.Infow("SMF app initialising")
 
 	// Init SMF Context
 	smfCtxt := smfContext.InitSmfContext(&factory.SmfConfig)
 
 	if smfCtxt == nil {
-		logger.InitLog.Errorln("SMF context init failed")
+		logger.InitLog.Errorw("SMF context init failed")
 		return
 	}
 
@@ -151,11 +152,11 @@ func (smf *SMF) Start() {
 
 	// Init Kafka stream before spawning goroutines that may publish metric events.
 	if err := metrics.InitialiseKafkaStream(factory.SmfConfig.Configuration); err != nil {
-		logger.InitLog.Errorf("initialise kafka stream failed, %v", err)
+		logger.InitLog.Errorw("Initialise kafka stream failed", "error", err)
 	}
 
 	if smfCtxt.EnableNrfCaching {
-		logger.InitLog.Infof("enable NRF caching feature for %d seconds", smfCtxt.NrfCacheEvictionInterval)
+		logger.InitLog.Infow("Enable NRF caching feature for seconds", "nrf_cache_eviction_interval", smfCtxt.NrfCacheEvictionInterval)
 		nrfCache.InitNrfCaching(smfCtxt.NrfCacheEvictionInterval*time.Second, consumer.SendNrfForNfInstance)
 	}
 
@@ -182,6 +183,10 @@ func (smf *SMF) Start() {
 		)
 	}()
 
+	if factory.SmfConfig.Configuration.EnableNfLoadReport {
+		cpus := nfregistration.EnableLoadReport(factory.SmfConfig.Configuration.NfLoadCpus)
+		logger.InitLog.Infow("NF load is reported in the NRF heartbeat, as a percentage of the CPUs", "cpus", cpus)
+	}
 	go func() {
 		defer wg.Done()
 		nfregistration.StartNfRegistrationService(ctx, registrationChan)
@@ -194,22 +199,22 @@ func (smf *SMF) Start() {
 		for {
 			select {
 			case <-ctx.Done():
-				logger.InitLog.Infoln("received cancellation signal. Shutting down context update routine")
+				logger.InitLog.Infow("Received cancellation signal. Shutting down context update routine")
 				return
 			case cfg := <-contextUpdateChan:
 				factory.SmfConfigSyncLock.Lock()
 				err := smfContext.UpdateSmfContext(smfSelf, cfg)
 				factory.SmfConfigSyncLock.Unlock()
 				if err != nil {
-					logger.PollConfigLog.Errorf("SMF context update failed: %v", err)
+					logger.PollConfigLog.Errorw("SMF context update failed", "error", err)
 					continue
 				}
-				logger.PollConfigLog.Debugln("SMF context updated from WebConsole config")
+				logger.PollConfigLog.Debugw("SMF context updated from the NMS configuration")
 				smfContext.AllocateUPFID()
-				logger.AppLog.Debugf("UserPlaneInformation: %+v", smfSelf.UserPlaneInformation)
+				logger.AppLog.Debugw("UserPlaneInformation", "user_plane_information", utilLogger.Lazy(smfSelf.UserPlaneInformation))
 				if smfSelf.UserPlaneInformation != nil && smfSelf.UserPlaneInformation.UPFs != nil {
 					for _, upfNode := range smfSelf.UserPlaneInformation.UPFs {
-						logger.AppLog.Debugf("UPF: %+v", upfNode)
+						logger.AppLog.Debugw("UPF", "upf", utilLogger.Lazy(upfNode))
 						if upfNode == nil {
 							continue
 						}
@@ -220,16 +225,16 @@ func (smf *SMF) Start() {
 						if !alreadyAssociated {
 							nodeID := upfNode.NodeID.ResolveNodeIdToIp()
 							if nodeID == nil {
-								logger.AppLog.Warnf("failed to resolve NodeId for UPF %v", upfNode)
+								logger.AppLog.Warnw("Failed to resolve NodeId", "upf", utilLogger.Text(upfNode))
 								continue
 							}
 
 							err = message.SendPfcpAssociationSetupRequest(upfNode.NodeID, upfNode.Port)
 							if err != nil {
-								logger.AppLog.Warnf("failed to send PFCP Association Setup Request to UPF %v: %v", upfNode, err)
+								logger.AppLog.Warnw("Failed to send PFCP Association Setup Request", "upf", utilLogger.Text(upfNode), "error", err)
 								continue
 							}
-							logger.AppLog.Infof("PFCP Association Setup Request sent to UPF %v", upfNode)
+							logger.AppLog.Infow("PFCP Association Setup Request sent", "upf", utilLogger.Text(upfNode))
 
 							// The request has only been sent, not yet acknowledged. Marking the UPF as
 							// AssociatedSettingUp (instead of AssociatedSetUpSuccess) avoids callers like
@@ -248,19 +253,19 @@ func (smf *SMF) Start() {
 							status := upfNode.UPF.UPFStatus
 							upfNode.UPF.UpfLock.Unlock()
 
-							logger.AppLog.Infof("UPF %v status updated to %v", upfNode, status)
+							logger.AppLog.Infow("UPF status updated", "upf", utilLogger.Text(upfNode), "status", utilLogger.Text(status))
 						} else {
-							logger.AppLog.Debugf("UPF %v already associated, skipping PFCP request", upfNode)
+							logger.AppLog.Debugw("UPF already associated, skipping PFCP request", "upf", utilLogger.Lazy(upfNode))
 						}
 					}
 				} else {
-					logger.AppLog.Warnln("UserPlaneInformation is nil, skipping PFCP association")
+					logger.AppLog.Warnw("UserPlaneInformation is nil, skipping PFCP association")
 				}
 			}
 		}
 	}()
 	go func() {
-		logger.InitLog.Infoln("InitPfcpAssociationRequest")
+		logger.InitLog.Infow("InitPfcpAssociationRequest")
 		go upf.InitPfcpHeartbeatRequest()
 		go upf.ProbeInactiveUpfs()
 	}()
@@ -273,18 +278,19 @@ func (smf *SMF) Start() {
 			pdusession.AddService(router)
 		case models.SERVICENAME_NSMF_EVENT_EXPOSURE:
 			eventexposure.AddService(router)
+			producer.EnableEventExposure()
 		}
 	}
 
 	if factory.SmfConfig.Configuration.EnableDbStore {
-		logger.InitLog.Infoln("SetupSmfCollection")
+		logger.InitLog.Infow("SetupSmfCollection")
 		smfContext.SetupSmfCollection()
 		// Init DRSM for unique FSEID/FTEID
 		if err := smfCtxt.InitDrsm(); err != nil {
-			logger.InitLog.Errorf("initialise drsm failed, %+v", err)
+			logger.InitLog.Errorw("Initialise drsm failed", "error", err)
 		}
 	} else {
-		logger.InitLog.Infoln("DB is disabled, not initialising drsm")
+		logger.InitLog.Infow("DB is disabled, not initialising drsm")
 	}
 
 	udp.Run(pfcp.Dispatch)
@@ -294,7 +300,7 @@ func (smf *SMF) Start() {
 	sslLog := filepath.Dir(factory.SmfConfig.CfgLocation) + "/sslkey.log"
 	server, err := http2_util.NewServer(HTTPAddr, sslLog, router)
 	if server == nil || err != nil {
-		logger.InitLog.Errorf("initialize HTTP server failed: %v", err)
+		logger.InitLog.Errorw("Initialize HTTP server failed", "error", err)
 		return
 	}
 
@@ -305,19 +311,19 @@ func (smf *SMF) Start() {
 	case "https":
 		err = server.ListenAndServeTLS(smfSelf.PEM, smfSelf.Key)
 	default:
-		logger.InitLog.Fatalf("HTTP server setup failed: invalid server scheme %+v", serverScheme)
+		logger.InitLog.Fatalw("HTTP server setup failed: invalid server scheme", "server_scheme", utilLogger.Text(serverScheme))
 		return
 	}
 
 	if err != nil {
-		logger.InitLog.Fatalln("HTTP server setup failed:", err)
+		logger.InitLog.Fatalw("HTTP server setup failed", "error", err)
 	}
 }
 
 func (smf *SMF) Terminate(cancelServices context.CancelFunc, wg *sync.WaitGroup) {
-	logger.InitLog.Infoln("terminating SMF")
+	logger.InitLog.Infow("TossiCore SMF stopping")
 	cancelServices()
 	nfregistration.DeregisterNF()
 	wg.Wait()
-	logger.InitLog.Infoln("SMF terminated")
+	logger.InitLog.Infow("TossiCore SMF stopped")
 }

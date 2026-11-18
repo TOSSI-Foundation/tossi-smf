@@ -28,7 +28,7 @@ func (t *TxTable) Store(sequenceNumber uint32, tx *Transaction) {
 
 func (t *TxTable) Load(sequenceNumber uint32) (*Transaction, bool) {
 	if t == nil {
-		logger.PfcpLog.Warnf("TxTable is nil")
+		logger.PfcpLog.Warnw("TxTable is nil")
 		return nil, false
 	}
 
@@ -121,12 +121,12 @@ func NewTransaction(pfcpMSG message.Message, binaryMSG []byte, Conn *net.UDPConn
 		tx.TxType = SendingResponse
 		tx.ConsumerAddr = DestAddr.String()
 	}
-	logger.PfcpLog.Debugf("new Transaction SEQ[%d] DestAddr[%s]", tx.SequenceNumber, DestAddr.String())
+	logger.PfcpLog.Debugw("New Transaction SEQ DestAddr", "seq", tx.SequenceNumber, "dest_addr", DestAddr.String())
 	return tx
 }
 
 func (transaction *Transaction) Start() error {
-	logger.PfcpLog.Debugf("start transaction [%d]", transaction.SequenceNumber)
+	logger.PfcpLog.Debugw("Start transaction", "sequence_number", transaction.SequenceNumber)
 
 	// Snapshotting once here, rather than reading the atomics on every iteration below, keeps a
 	// single transaction's retries consistent even if SetRetryTimingForTest changes the timing
@@ -140,7 +140,7 @@ func (transaction *Transaction) Start() error {
 			timer := time.NewTimer(requestTimeout)
 			_, err := transaction.Conn.WriteToUDP(transaction.SendMsg, transaction.DestAddr)
 			if err != nil {
-				logger.PfcpLog.Warnf("request transaction [%d]: %s", transaction.SequenceNumber, err)
+				logger.PfcpLog.Warnw("Request transaction", "sequence_number", transaction.SequenceNumber, "error", err)
 				return err
 			}
 
@@ -148,12 +148,12 @@ func (transaction *Transaction) Start() error {
 			case event := <-transaction.EventChannel:
 
 				if event == ReceiveValidResponse {
-					logger.PfcpLog.Debugf("request transaction [%d]: receive valid response", transaction.SequenceNumber)
+					logger.PfcpLog.Debugw("Request transaction: receive valid response", "sequence_number", transaction.SequenceNumber)
 					return nil
 				}
 			case <-timer.C:
-				logger.PfcpLog.Debugf("request transaction [%d]: timeout expire", transaction.SequenceNumber)
-				logger.PfcpLog.Debugf("request transaction [%d]: Resend packet", transaction.SequenceNumber)
+				logger.PfcpLog.Debugw("Request transaction: timeout expire", "sequence_number", transaction.SequenceNumber)
+				logger.PfcpLog.Debugw("Request transaction: Resend packet", "sequence_number", transaction.SequenceNumber)
 				continue
 			}
 		}
@@ -165,7 +165,7 @@ func (transaction *Transaction) Start() error {
 		for iter := 0; iter < retries; iter++ {
 			_, err := transaction.Conn.WriteToUDP(transaction.SendMsg, transaction.DestAddr)
 			if err != nil {
-				logger.PfcpLog.Warnf("response transaction [%d]: sending error", transaction.SequenceNumber)
+				logger.PfcpLog.Warnw("Response transaction: sending error", "sequence_number", transaction.SequenceNumber)
 				return err
 			}
 
@@ -173,12 +173,12 @@ func (transaction *Transaction) Start() error {
 			case event := <-transaction.EventChannel:
 
 				if event == ReceiveResendRequest {
-					logger.PfcpLog.Debugf("response transaction [%d]: receive resend request", transaction.SequenceNumber)
-					logger.PfcpLog.Debugf("response transaction [%d]: Resend packet", transaction.SequenceNumber)
+					logger.PfcpLog.Debugw("Response transaction: receive resend request", "sequence_number", transaction.SequenceNumber)
+					logger.PfcpLog.Debugw("Response transaction: Resend packet", "sequence_number", transaction.SequenceNumber)
 					continue
 				}
 			case <-timer.C:
-				logger.PfcpLog.Debugf("response transaction [%d]: timeout expire", transaction.SequenceNumber)
+				logger.PfcpLog.Debugw("Response transaction: timeout expire", "sequence_number", transaction.SequenceNumber)
 				return fmt.Errorf("response timeout, seq [%d]", transaction.SequenceNumber)
 			}
 		}

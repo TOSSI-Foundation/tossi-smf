@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"net"
 	"sync"
 	"time"
@@ -70,19 +71,19 @@ func (n *NodeID) ResolveNodeIdToIp() net.IP {
 		return n.NodeIdValue
 	case NodeIdTypeFqdn:
 		if ip, err := getDnsHostIp(string(n.NodeIdValue)); err != nil {
-			logger.CtxLog.Warnf("host [%v] not found in smf dns cache", string(n.NodeIdValue))
+			logger.CtxLog.Warnw("Host not found in smf dns cache", "node_id_value", tossilog.Text(string(n.NodeIdValue)))
 			resolver := net.Resolver{}
 			ns, err := resolver.LookupHost(context.Background(), string(n.NodeIdValue))
 			if err != nil {
-				logger.CtxLog.Warnf("host lookup failed: %+v", err)
+				logger.CtxLog.Warnw("Host lookup failed", "error", err)
 				return net.IPv4zero
 			} else {
-				logger.CtxLog.Infof("host [%v] dns resolved, updating smf dns cache", string(n.NodeIdValue))
+				logger.CtxLog.Infow("Host dns resolved, updating smf dns cache", "node_id_value", tossilog.Text(string(n.NodeIdValue)))
 				InsertDnsHostIp(string(n.NodeIdValue), net.ParseIP(ns[0]))
 				return net.ParseIP(ns[0])
 			}
 		} else {
-			logger.CtxLog.Debugf("host [%v] found in smf dns cache", string(n.NodeIdValue))
+			logger.CtxLog.Debugw("Host found in smf dns cache", "node_id_value", tossilog.Lazy(string(n.NodeIdValue)))
 			return ip
 		}
 	default:
@@ -140,11 +141,11 @@ func RefreshDnsHostIpCache() {
 	dnsHostIpCacheMu.RUnlock()
 
 	for hostName, observedGen := range observed {
-		logger.CtxLog.Debugf("refreshing DNS for host [%v]", hostName)
+		logger.CtxLog.Debugw("Refreshing DNS", "host_name", tossilog.Lazy(hostName))
 		resolver := net.Resolver{}
 		ns, err := resolver.LookupHost(context.Background(), hostName)
 		if err != nil {
-			logger.CtxLog.Warnf("host lookup failed: %+v", err)
+			logger.CtxLog.Warnw("Host lookup failed", "error", err)
 			dnsHostIpCacheMu.Lock()
 			if dnsHostIpGen[hostName] == observedGen {
 				// The generation is never reclaimed, only ever incremented: deleting it would
@@ -162,7 +163,7 @@ func RefreshDnsHostIpCache() {
 		dnsHostIpCacheMu.Lock()
 		if dnsHostIpGen[hostName] == observedGen {
 			if !dnsHostIpCache[hostName].Equal(newIP) {
-				logger.CtxLog.Infof("smf dns cache updated for host [%v]: [%v]", hostName, newIP.String())
+				logger.CtxLog.Infow("Smf dns cache updated", "host_name", tossilog.Text(hostName), "new_ip", newIP.String())
 				dnsHostIpCache[hostName] = newIP
 			}
 			dnsHostIpGen[hostName]++

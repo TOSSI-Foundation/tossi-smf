@@ -12,9 +12,9 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/Shiva-Marshall/Tossi-libs/nas/nasConvert"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi"
-	"github.com/Shiva-Marshall/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
+	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	smf_context "github.com/omec-project/smf/context"
 	"github.com/omec-project/smf/logger"
 )
@@ -55,6 +55,11 @@ func SendSMPolicyAssociationCreate(smContext *smf_context.SMContext) (*models.Sm
 		ServingNetwork: models.NewPlmnIdNid(smContext.ServingNetwork.Mcc, smContext.ServingNetwork.Mnc),
 		SuppFeat:       openapi.PtrString("F"),
 	}
+	// The PCF binds an application session to its subscriber by GPSI when the AF names one, so the
+	// policy association carries it.
+	if smContext.Gpsi != "" {
+		smPolicyData.Gpsi = openapi.PtrString(smContext.Gpsi)
+	}
 
 	var smPolicyDecision *models.SmPolicyDecision
 	apiCreateSMPolicyRequest := smContext.SMPolicyClient.SMPoliciesCollectionAPI.CreateSMPolicy(context.Background())
@@ -63,7 +68,7 @@ func SendSMPolicyAssociationCreate(smContext *smf_context.SMContext) (*models.Sm
 		if httpRsp != nil {
 			httpRspStatusCode = httpRsp.StatusCode
 			if rspCloseErr := httpRsp.Body.Close(); rspCloseErr != nil {
-				logger.ConsumerLog.Errorf("CreateSMPolicy response body cannot close: %+v", rspCloseErr)
+				logger.ConsumerLog.Errorw("CreateSMPolicy response body cannot close", "error", rspCloseErr)
 			}
 		}
 		return nil, httpRspStatusCode, fmt.Errorf("setup sm policy association failed: %s", err.Error())
@@ -72,7 +77,7 @@ func SendSMPolicyAssociationCreate(smContext *smf_context.SMContext) (*models.Sm
 		smPolicyDecision = smPolicyDecisionFromPCF
 		if httpRsp != nil {
 			if rspCloseErr := httpRsp.Body.Close(); rspCloseErr != nil {
-				logger.ConsumerLog.Errorf("CreateSMPolicy response body cannot close: %+v", rspCloseErr)
+				logger.ConsumerLog.Errorw("CreateSMPolicy response body cannot close", "error", rspCloseErr)
 			}
 		}
 	}
@@ -125,17 +130,17 @@ func SendSMPolicyAssociationDelete(smContext *smf_context.SMContext, smDelReq *m
 	apiDeleteSMPolicyRequest := smContext.SMPolicyClient.IndividualSMPolicyDocumentAPI.DeleteSMPolicy(context.Background(), smPolicyID)
 	apiDeleteSMPolicyRequest = apiDeleteSMPolicyRequest.SmPolicyDeleteData(smPolicyDelData)
 	if httpRsp, err := smContext.SMPolicyClient.IndividualSMPolicyDocumentAPI.DeleteSMPolicyExecute(apiDeleteSMPolicyRequest); err != nil {
-		logger.ConsumerLog.Warnf("smf policy delete failed, [%v] ", err.Error())
+		logger.ConsumerLog.Warnw("Smf policy delete failed", "error", err)
 		if httpRsp != nil {
 			if rspCloseErr := httpRsp.Body.Close(); rspCloseErr != nil {
-				logger.ConsumerLog.Errorf("DeleteSMPolicy response body cannot close: %+v", rspCloseErr)
+				logger.ConsumerLog.Errorw("DeleteSMPolicy response body cannot close", "error", rspCloseErr)
 			}
 		}
 		return 0, err
 	} else {
 		defer func() {
 			if rspCloseErr := httpRsp.Body.Close(); rspCloseErr != nil {
-				logger.ConsumerLog.Errorf("DeleteSMPolicy response body cannot close: %+v", rspCloseErr)
+				logger.ConsumerLog.Errorw("DeleteSMPolicy response body cannot close", "error", rspCloseErr)
 			}
 		}()
 		return httpRsp.StatusCode, nil
@@ -163,7 +168,7 @@ var SendSMPolicyUeIpChange = func(smContext *smf_context.SMContext, oldIp, newIp
 	_, httpRsp, err := api.UpdateSMPolicyExecute(api.UpdateSMPolicy(context.Background(), smPolicyID).SmPolicyUpdateContextData(upd))
 	if httpRsp != nil && httpRsp.Body != nil {
 		if rspCloseErr := httpRsp.Body.Close(); rspCloseErr != nil {
-			logger.ConsumerLog.Errorf("UpdateSMPolicy response body cannot close: %+v", rspCloseErr)
+			logger.ConsumerLog.Errorw("UpdateSMPolicy response body cannot close", "error", rspCloseErr)
 		}
 	}
 	if err != nil {
@@ -177,12 +182,12 @@ func validateSmPolicyDecision(smPolicy *models.SmPolicyDecision) error {
 	// Sess Rules
 	for name, rule := range smPolicy.GetSessRules() {
 		if rule.AuthSessAmbr == nil {
-			logger.ConsumerLog.Errorf("SM policy decision rule [%s] validation failure, authorised session ambr missing", name)
+			logger.ConsumerLog.Errorw("SM policy decision rule validation failure, authorised session ambr missing", "name", name)
 			return fmt.Errorf("authorised session ambr missing")
 		}
 
 		if rule.AuthDefQos == nil {
-			logger.ConsumerLog.Errorf("SM policy decision rule [%s] validation failure, authorised default qos missing", name)
+			logger.ConsumerLog.Errorw("SM policy decision rule validation failure, authorised default qos missing", "name", name)
 			return fmt.Errorf("authorised default qos missing")
 		}
 	}
