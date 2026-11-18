@@ -731,7 +731,7 @@ func (dpNode *DataPathNode) ActivateUpLinkPdr(smContext *SMContext, defQER *QER,
 				}
 			}
 		}
-		logger.CtxLog.Infow("Activate UpLink PDR", "pdr", tossilog.Text(name), "ulpdr", tossilog.Text(ULPDR))
+		logger.CtxLog.Debugw("Activate UpLink PDR", "pdr", tossilog.Text(name), "ulpdr", tossilog.Text(ULPDR))
 	}
 	return nil
 }
@@ -750,7 +750,7 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 	}
 
 	for name, DLPDR := range curDLTunnel.PDR {
-		logger.CtxLog.Infow("Activate Downlink PDR", "pdr", tossilog.Text(name), "dlpdr", tossilog.Text(DLPDR))
+		logger.CtxLog.Debugw("Activate Downlink PDR", "pdr", tossilog.Text(name), "dlpdr", tossilog.Text(DLPDR))
 		DLPDR.QER = append(DLPDR.QER, defQER)
 
 		// Attach a Usage Reporting Rule (URR) so a URR-capable UPF (e.g. eUPF)
@@ -856,7 +856,7 @@ func (dpNode *DataPathNode) ActivateDlLinkPdr(smContext *SMContext, defQER *QER,
 				dlOuterHeaderCreation.Ipv4Address = smContext.Tunnel.ANInformation.IPAddress.To4()
 			}
 		}
-		logger.CtxLog.Infow("Activate Downlink PDR", "pdr", tossilog.Text(name), "dlpdr", tossilog.Text(DLPDR))
+		logger.CtxLog.Debugw("Activate Downlink PDR", "pdr", tossilog.Text(name), "dlpdr", tossilog.Text(DLPDR))
 	}
 	return nil
 }

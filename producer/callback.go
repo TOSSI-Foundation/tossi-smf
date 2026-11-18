@@ -292,7 +292,7 @@ func BuildPfcpParam(smContext *smfContext.SMContext) *pfcpParam {
 			}
 
 			smContext.PendingUPF[ANUPF.GetNodeIP()] = true
-			logger.CtxLog.Infow("Activate UpLink PDR", "pdr", tossilog.Text(ruleid), "ul_pdr", tossilog.Text(ulPDR))
+			logger.CtxLog.Debugw("Activate UpLink PDR", "pdr", tossilog.Text(ruleid), "ul_pdr", tossilog.Text(ulPDR))
 		}
 	}
 

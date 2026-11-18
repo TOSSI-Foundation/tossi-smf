@@ -463,7 +463,7 @@ func HandlePfcpSessionEstablishmentResponse(msg *udp.Message) {
 			return
 		}
 		pfcpSessionCtx.RemoteSEID = rspUPFseid.SEID
-		smContext.SubPfcpLog.Infow("In HandlePfcpSessionEstablishmentResponse rsp.UPFSEID.Seid", "seid", tossilog.Text(rspUPFseid.SEID))
+		smContext.SubPfcpLog.Debugw("In HandlePfcpSessionEstablishmentResponse rsp.UPFSEID.Seid", "seid", tossilog.Text(rspUPFseid.SEID))
 	}
 
 	// Get N3 interface UPF
@@ -569,7 +569,7 @@ func HandlePfcpSessionEstablishmentResponse(msg *udp.Message) {
 
 	if smf_context.SMF_Self().ULCLSupport && smContext.BPManager != nil {
 		if smContext.BPManager.BPStatus == smf_context.AddingPSA {
-			smContext.SubPfcpLog.Infow("Adding the next uplink-classifier branch")
+			smContext.SubPfcpLog.Debugw("Adding the next uplink-classifier branch")
 			producer.AddPDUSessionAnchorAndULCL(smContext, *rspNodeID)
 			smContext.BPManager.BPStatus = smf_context.AddingPSA
 		}
@@ -605,7 +605,7 @@ func HandlePfcpSessionModificationResponse(msg *udp.Message) {
 
 	if smf_context.SMF_Self().ULCLSupport && smContext.BPManager != nil {
 		if smContext.BPManager.BPStatus == smf_context.AddingPSA {
-			smContext.SubPfcpLog.Infow("Adding the next uplink-classifier branch")
+			smContext.SubPfcpLog.Debugw("Adding the next uplink-classifier branch")
 
 			upfNodeID := smContext.GetNodeIDByLocalSEID(SEID)
 			producer.AddPDUSessionAnchorAndULCL(smContext, upfNodeID)
