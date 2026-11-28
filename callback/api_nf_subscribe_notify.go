@@ -15,10 +15,10 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/gin-gonic/gin"
-	"github.com/omec-project/smf/consumer"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/producer"
+	"github.com/TOSSI-Foundation/tossi-smf/consumer"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/producer"
 )
 
 func HTTPNfSubscriptionStatusNotify(c *gin.Context) {

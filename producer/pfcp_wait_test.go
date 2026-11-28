@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 func waitTestContext() *smf_context.SMContext {

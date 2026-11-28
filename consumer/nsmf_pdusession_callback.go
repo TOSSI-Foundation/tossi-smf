@@ -12,7 +12,7 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 func postSMContextStatusNotification(ctx context.Context, uri string, request models.SmContextStatusNotification) (*http.Response, error) {

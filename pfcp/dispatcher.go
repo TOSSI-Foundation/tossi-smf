@@ -6,11 +6,11 @@
 package pfcp
 
 import (
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/metrics"
-	"github.com/omec-project/smf/pfcp/handler"
-	"github.com/omec-project/smf/pfcp/udp"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/metrics"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/handler"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/udp"
 	"github.com/wmnsk/go-pfcp/message"
 )
 

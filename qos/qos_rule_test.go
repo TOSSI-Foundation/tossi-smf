@@ -10,7 +10,7 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
 )
 
 const testQosData1 = "QosData1"

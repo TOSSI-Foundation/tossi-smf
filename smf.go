@@ -20,9 +20,9 @@ import (
 	"os"
 
 	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/service"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/service"
 	"github.com/urfave/cli/v3"
 )
 

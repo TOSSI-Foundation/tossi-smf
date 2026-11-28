@@ -15,8 +15,8 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapConvert"
 	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapType"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
 )
 
 const DefaultNonGBR5QI = 9

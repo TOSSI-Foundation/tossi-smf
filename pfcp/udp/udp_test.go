@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/pfcp/udp"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/udp"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )

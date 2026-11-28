@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/metrics"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/metrics"
 	"github.com/wmnsk/go-pfcp/message"
 )
 

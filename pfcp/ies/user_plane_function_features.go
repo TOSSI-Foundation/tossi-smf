@@ -10,7 +10,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/omec-project/smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 func UnmarshalUserPlaneFunctionFeatures(data []byte) (*context.UPFunctionFeatures, error) {

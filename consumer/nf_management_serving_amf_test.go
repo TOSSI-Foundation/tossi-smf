@@ -9,8 +9,8 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Nnrf_NFDiscovery"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 type amfSearch func(context.Context, string, Nnrf_NFDiscovery.ApiSearchNFInstancesRequest) (*models.SearchResult, error)

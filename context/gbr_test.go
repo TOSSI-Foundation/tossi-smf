@@ -11,8 +11,8 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
-	"github.com/omec-project/smf/qos"
-	"github.com/omec-project/smf/util"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 	"go.uber.org/zap"
 )
 

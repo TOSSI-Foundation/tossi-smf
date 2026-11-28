@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	smf_context "github.com/omec-project/smf/context"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 // pfcpResponseWait bounds every wait for the answer to a PFCP request a session sent. It is above the PFCP

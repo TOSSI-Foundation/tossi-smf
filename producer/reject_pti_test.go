@@ -14,10 +14,10 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/msgtypes/svcmsgtypes"
-	"github.com/omec-project/smf/smferrors"
-	"github.com/omec-project/smf/transaction"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/msgtypes/svcmsgtypes"
+	"github.com/TOSSI-Foundation/tossi-smf/smferrors"
+	"github.com/TOSSI-Foundation/tossi-smf/transaction"
 )
 
 // requestPti is the procedure transaction identity the simulated UE allocates for its request.

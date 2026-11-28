@@ -12,7 +12,7 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas"
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smf_context "github.com/omec-project/smf/context"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 	"go.uber.org/zap"
 )
 

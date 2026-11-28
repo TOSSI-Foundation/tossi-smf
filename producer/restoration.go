@@ -14,11 +14,11 @@ import (
 	"time"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/consumer"
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/metrics"
-	"github.com/omec-project/smf/util"
+	"github.com/TOSSI-Foundation/tossi-smf/consumer"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/metrics"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 // maxRestorationsInFlight bounds how many session establishments are outstanding against a UPF

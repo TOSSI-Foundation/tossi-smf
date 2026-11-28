@@ -11,7 +11,7 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
 	"github.com/bytedance/sonic"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 

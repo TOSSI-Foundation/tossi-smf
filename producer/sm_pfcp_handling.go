@@ -8,8 +8,8 @@ package producer
 import (
 	"fmt"
 
-	smf_context "github.com/omec-project/smf/context"
-	pfcp_message "github.com/omec-project/smf/pfcp/message"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	pfcp_message "github.com/TOSSI-Foundation/tossi-smf/pfcp/message"
 )
 
 func SendPfcpSessionModifyReq(smContext *smf_context.SMContext, pfcpParam *pfcpParam) error {

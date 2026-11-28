@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smf_context "github.com/omec-project/smf/context"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 // TestEventExposureUeIpChange (stage 4): UE_IP_CH reports the UE address added when the session is

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/smf/pfcp/udp"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/udp"
 )
 
 func configureForNativeDatapath(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 	"go.yaml.in/yaml/v4"
 )
 
