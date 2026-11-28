@@ -11,9 +11,9 @@ import (
 	"reflect"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/util/flowdesc"
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/pfcp/message"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/message"
 )
 
 func AddPDUSessionAnchorAndULCL(smContext *context.SMContext, nodeID context.NodeID) {

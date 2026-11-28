@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/smf/pfcp/handler"
-	pfcp_message "github.com/omec-project/smf/pfcp/message"
-	"github.com/omec-project/smf/pfcp/udp"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/handler"
+	pfcp_message "github.com/TOSSI-Foundation/tossi-smf/pfcp/message"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/udp"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )

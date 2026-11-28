@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 const (

@@ -15,9 +15,9 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
 	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
-	"github.com/omec-project/smf/consumer"
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/consumer"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 var (

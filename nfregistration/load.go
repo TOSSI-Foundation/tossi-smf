@@ -23,7 +23,7 @@ import (
 // else of the CPU the container may use (its cgroup quota, or every CPU when there is
 // none).
 //
-// The value is clamped to 0..100: the SD-Core NRF (rel-3.1.2) stores an out-of-range load
+// The value is clamped to 0..100: an older NRF stores an out-of-range load
 // and then can neither discover, update nor deregister the profile. loadTimeStamp is always
 // sent with it, because that NRF keeps an older timestamp when an NF sends load alone.
 

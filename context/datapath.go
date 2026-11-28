@@ -14,10 +14,10 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasType"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/qos"
-	"github.com/omec-project/smf/util"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 // GTPTunnel represents the GTP tunnel information

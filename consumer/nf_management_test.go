@@ -13,8 +13,8 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/factory"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
 )
 
 func makeSessionCfg() nfConfigApi.SessionManagement {

@@ -16,12 +16,12 @@ import (
 	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
-	"github.com/omec-project/smf/consumer"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/qos"
-	"github.com/omec-project/smf/transaction"
-	"github.com/omec-project/smf/util"
+	"github.com/TOSSI-Foundation/tossi-smf/consumer"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/transaction"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 var (

@@ -21,7 +21,7 @@ import (
 	"sync"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 

@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/factory"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
 )
 
 const (

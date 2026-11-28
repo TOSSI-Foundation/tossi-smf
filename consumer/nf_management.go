@@ -24,12 +24,12 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
 	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
 	"github.com/mohae/deepcopy"
-	smfContext "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/metrics"
-	"github.com/omec-project/smf/msgtypes/svcmsgtypes"
-	"github.com/omec-project/smf/util"
+	smfContext "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/metrics"
+	"github.com/TOSSI-Foundation/tossi-smf/msgtypes/svcmsgtypes"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 var newNrfNFManagementHTTPClient = func() *http.Client {

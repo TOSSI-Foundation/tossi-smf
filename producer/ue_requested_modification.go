@@ -7,9 +7,9 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/qos"
-	"github.com/omec-project/smf/util"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 // answerUERequestedModification answers a PDU Session Modification Request from the UE.

@@ -18,7 +18,7 @@ package eventexposure
 import (
 	tossilog "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
 	"github.com/gin-gonic/gin"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 // Post /:$request.body#/notifUri

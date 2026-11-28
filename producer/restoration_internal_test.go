@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/omec-project/smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 const (

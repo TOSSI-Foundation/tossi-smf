@@ -23,8 +23,8 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
 	"github.com/gin-gonic/gin"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/producer"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/producer"
 )
 
 // Post /subscriptions

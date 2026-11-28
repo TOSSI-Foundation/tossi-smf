@@ -16,11 +16,11 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
-	"github.com/omec-project/smf/consumer"
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/smferrors"
-	"github.com/omec-project/smf/transaction"
-	"github.com/omec-project/smf/util"
+	"github.com/TOSSI-Foundation/tossi-smf/consumer"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/smferrors"
+	"github.com/TOSSI-Foundation/tossi-smf/transaction"
+	"github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 type pfcpAction struct {

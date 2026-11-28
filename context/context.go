@@ -23,8 +23,8 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/nfConfigApi"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/drsm"
 	"github.com/google/uuid"
-	"github.com/omec-project/smf/factory"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 func init() {

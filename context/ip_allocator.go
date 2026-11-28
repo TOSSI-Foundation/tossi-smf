@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 type IPAllocator struct {

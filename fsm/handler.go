@@ -7,9 +7,9 @@ package fsm
 import (
 	"fmt"
 
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/producer"
-	"github.com/omec-project/smf/transaction"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/producer"
+	"github.com/TOSSI-Foundation/tossi-smf/transaction"
 )
 
 // Define SM Context level Events

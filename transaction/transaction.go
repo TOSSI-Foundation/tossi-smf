@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/msgtypes/svcmsgtypes"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/msgtypes/svcmsgtypes"
 	"go.uber.org/zap"
 )
 

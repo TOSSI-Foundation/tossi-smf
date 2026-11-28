@@ -18,7 +18,7 @@ package oam
 import (
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/gin-gonic/gin"
-	"github.com/omec-project/smf/producer"
+	"github.com/TOSSI-Foundation/tossi-smf/producer"
 )
 
 // Get /ue-pdu-session-info/:smContextRef

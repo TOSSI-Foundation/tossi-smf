@@ -7,7 +7,7 @@ import (
 	"net"
 	"testing"
 
-	smf_context "github.com/omec-project/smf/context"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 // TB-005: SMF_COUNT grows on every SMF start. Addresses must still come from

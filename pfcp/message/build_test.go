@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasType"
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/pfcp/message"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/message"
 	"github.com/wmnsk/go-pfcp/ie"
 	pfcp_message "github.com/wmnsk/go-pfcp/message"
 )
