@@ -13,7 +13,7 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Npcf_SMPolicyControl"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smf_context "github.com/omec-project/smf/context"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 // TB-004: when the UPF assigns the UE address, the SMF must report it to the

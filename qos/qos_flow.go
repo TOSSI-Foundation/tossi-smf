@@ -14,7 +14,7 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 // TS 24.501 Table 9.11.4.12

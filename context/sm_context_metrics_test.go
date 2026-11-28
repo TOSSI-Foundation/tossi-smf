@@ -9,7 +9,7 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	mi "github.com/TOSSI-Foundation/Tossi-libs/util/metricinfo"
-	"github.com/omec-project/smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

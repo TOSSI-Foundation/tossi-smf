@@ -25,13 +25,13 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	"github.com/gin-gonic/gin"
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/fsm"
-	"github.com/omec-project/smf/logger"
-	stats "github.com/omec-project/smf/metrics"
-	"github.com/omec-project/smf/msgtypes/svcmsgtypes"
-	"github.com/omec-project/smf/transaction"
-	smfutil "github.com/omec-project/smf/util"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/fsm"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	stats "github.com/TOSSI-Foundation/tossi-smf/metrics"
+	"github.com/TOSSI-Foundation/tossi-smf/msgtypes/svcmsgtypes"
+	"github.com/TOSSI-Foundation/tossi-smf/transaction"
+	smfutil "github.com/TOSSI-Foundation/tossi-smf/util"
 )
 
 var (

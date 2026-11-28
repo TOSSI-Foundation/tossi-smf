@@ -73,7 +73,7 @@ func (smContext *SMContext) event(event models.SmfEvent, at time.Time) SmEvent {
 // reportStateEvent raises PDU_SES_EST the first time a session becomes active, and
 // PDU_SES_REL when an established session is released. A session that never became active was
 // never established, so its release is not reported. UE_IP_CH follows the address: added with
-// the establishment, released with the release (TS 29.508 §4.2.2.2 item 3); the SD-Core SMF
+// the establishment, released with the release (TS 29.508 §4.2.2.2 item 3); the earlier SMF
 // gives a session one IPv4 address for its lifetime and changes it at no other time.
 //
 // The address is the one the session had at establishment: the FSM re-enters Active after a

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
-	"github.com/omec-project/smf/factory"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 

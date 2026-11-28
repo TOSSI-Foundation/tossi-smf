@@ -10,7 +10,7 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapType"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	"github.com/omec-project/smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
 	"go.uber.org/zap"
 )
 

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/omec-project/smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 func anchor(t *testing.T, supi string, psi int32, nodeIPs ...string) *context.SMContext {

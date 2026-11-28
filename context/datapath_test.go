@@ -8,7 +8,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/omec-project/smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 const testDnn = "internet"

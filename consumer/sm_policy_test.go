@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smf_context "github.com/omec-project/smf/context"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 // TestSendSMPolicyAssociationDeleteWithNoPCFIsANoOp is a regression test: a session released

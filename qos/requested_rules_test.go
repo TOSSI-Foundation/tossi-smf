@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/omec-project/smf/qos"
+	"github.com/TOSSI-Foundation/tossi-smf/qos"
 )
 
 // The Requested QoS rules a handset sent on 17 October 2026 with 5GSM cause #83: delete rule 11.

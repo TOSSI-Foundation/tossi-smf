@@ -15,8 +15,8 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
 )
 
 // SendSMPolicyAssociationCreate create the session management association to the PCF

@@ -1,4 +1,4 @@
-module github.com/omec-project/smf
+module github.com/TOSSI-Foundation/tossi-smf
 
 go 1.26.0
 

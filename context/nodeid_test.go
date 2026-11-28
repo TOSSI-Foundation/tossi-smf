@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/omec-project/smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
 )
 
 func TestNewNodeIDIpv4(t *testing.T) {

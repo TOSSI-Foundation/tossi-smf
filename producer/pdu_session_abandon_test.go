@@ -6,8 +6,8 @@ package producer
 import (
 	"testing"
 
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/factory"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/factory"
 	"go.uber.org/zap"
 )
 

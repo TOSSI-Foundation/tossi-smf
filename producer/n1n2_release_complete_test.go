@@ -11,9 +11,9 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas"
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
-	smf_context "github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/msgtypes/svcmsgtypes"
-	"github.com/omec-project/smf/transaction"
+	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/msgtypes/svcmsgtypes"
+	"github.com/TOSSI-Foundation/tossi-smf/transaction"
 )
 
 func encodeReleaseComplete(t *testing.T, pduSessionID, pti uint8) []byte {

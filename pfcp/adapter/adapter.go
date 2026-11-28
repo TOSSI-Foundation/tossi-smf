@@ -9,10 +9,10 @@ import (
 	"net"
 	"sync"
 
-	"github.com/omec-project/smf/consumer"
-	"github.com/omec-project/smf/context"
-	"github.com/omec-project/smf/logger"
-	"github.com/omec-project/smf/pfcp/udp"
+	"github.com/TOSSI-Foundation/tossi-smf/consumer"
+	"github.com/TOSSI-Foundation/tossi-smf/context"
+	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/TOSSI-Foundation/tossi-smf/pfcp/udp"
 	"github.com/wmnsk/go-pfcp/ie"
 	"github.com/wmnsk/go-pfcp/message"
 )

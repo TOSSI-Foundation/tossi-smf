@@ -5,12 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 # SMF URR (Usage Reporting) support — feature add-on
 
-This document describes the addition of **URR (Usage Reporting Rule)** support to the TOSSI Core SMF
-(`omec-project/smf`), enabling the SMF to instruct the UPF (over PFCP/N4) to **meter** per-session
+This document describes the addition of **URR (Usage Reporting Rule)** support to the TOSSI Core SMF, enabling the SMF to instruct the UPF (over PFCP/N4) to **meter** per-session
 traffic and **enforce volume quotas**.
 
-- **Base:** `omec-project/smf` @ tag **`v4.1.0`** (the commit behind the deployed `rel-4.1.0` image).
-- **Reference implementation:** `free5gc/smf` @ **`v1.4.5`** (which has full URR support).
 - **Commit:** `e0787fe` — *"feat: implement URR (usage reporting) support in the SMF"*.
 - **Author:** Aditya-gairola.
 
@@ -32,10 +29,8 @@ usage-reporting logic. So the SMF **never installed a URR on any UPF**. Conseque
 UPF (e.g. **eUPF**) could not be exercised end-to-end — every PDR the SMF installed carried
 `Urr1Id = 0`.
 
-This is a *stripped* stub: TOSSI Core's SMF is forked from free5gc's SMF, which **does** implement URR;
-omec-project replaced it with `type URR struct{}`. This change restores functional URR, translated to
-the PFCP library TOSSI Core uses (`github.com/wmnsk/go-pfcp v0.0.24`, the same one eUPF parses with;
-free5gc uses its own `github.com/free5gc/pfcp`, so it is a *structural* reference, not copy-paste).
+This change makes URR functional, built on the PFCP library TOSSI Core uses (`github.com/wmnsk/go-pfcp v0.0.24`,
+the same one eUPF parses with).
 
 ---
 
