@@ -5,9 +5,9 @@ This product is derived from the Aether SD-Core SMF (https://github.com/omec-pro
 which is itself derived from free5GC (https://www.free5gc.org/). Both are licensed under
 the Apache License, Version 2.0.
 
-Modified by the TOSSI Foundation, 2026. Files with
-substantial changes carry the TOSSI Foundation copyright
-lines below the original ones; every change is recorded in the git history.
+Modified by the TOSSI Foundation, 2026. Upstream files keep their original notices,
+including files the TOSSI Foundation changed; files written by the TOSSI Foundation carry
+its copyright line. Every change is recorded in the git history.
 
 TOSSI Core is not affiliated with or endorsed by the Linux Foundation, the Open
 Networking Foundation, the Aether project, Intel, Canonical, free5GC or Edgecom.
