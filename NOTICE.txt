@@ -1,3 +1,23 @@
+TOSSI Core SMF
+Copyright 2026 coRAN LABS Private Limited
+Copyright 2026 TOSSI Foundation
+
+This product is derived from the Aether SD-Core SMF (https://github.com/omec-project/smf),
+which is itself derived from free5GC (https://www.free5gc.org/). Both are licensed under
+the Apache License, Version 2.0.
+
+Modified by coRAN LABS Private Limited and the TOSSI Foundation, 2026. Files with
+substantial changes carry the coRAN LABS Private Limited and TOSSI Foundation copyright
+lines below the original ones; every change is recorded in the git history.
+
+TOSSI Core is not affiliated with or endorsed by the Linux Foundation, the Open
+Networking Foundation, the Aether project, Intel, Canonical, free5GC or Edgecom.
+Their names are used only to say where the code comes from.
+
+Licensed under the Apache License, Version 2.0 (LICENSE, LICENSES/Apache-2.0.txt).
+
+The original NOTICE of the upstream project follows, unchanged:
+-----------------------------------------------------------------
 smf
 Copyright 2021 Open Networking Foundation
 SPDX-License-Identifier: Apache-2.0
