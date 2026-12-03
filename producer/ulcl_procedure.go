@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2022-present Intel Corporation
 // Copyright 2019 free5GC.org
+// SPDX-FileCopyrightText: 2026 coRAN LABS Private Limited
+// SPDX-FileCopyrightText: 2026 TOSSI Foundation
 //
 // SPDX-License-Identifier: Apache-2.0
 
