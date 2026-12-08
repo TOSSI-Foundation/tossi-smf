@@ -8,8 +8,6 @@ package context
 import (
 	"errors"
 	"net"
-	"os"
-	"strconv"
 	"sync"
 
 	"github.com/TOSSI-Foundation/tossi-smf/logger"
@@ -86,48 +84,21 @@ func (a *IPAllocator) Allocate(imsi string) (net.IP, error) {
 		}
 	}
 
-	if id, err := a.g.allocate(); err != nil {
+	// The offset is the address's place in the pool; nothing is added to it. The former
+	// (SMF_COUNT-1)*5000 shift was meant as a range per SMF instance, but SMF_COUNT counts SMF
+	// starts (context/db.go: a MongoDB counter incremented at every start), so after a restart the
+	// addresses fell outside the configured pool, and Release, which computes the offset without
+	// the shift, never freed them: the pool ran out after its size in sessions. Same change as
+	// upstream omec-project/smf #710 (2dd9f2853c). A shift wrapped inside the pool would keep the
+	// addresses in it, but an address allocated before a restart would then be released (or, for
+	// a session restored from the database, blocked) with the next start's shift.
+	offset, err := a.g.allocate()
+	if err != nil {
 		return nil, errors.New("ip allocation failed" + err.Error())
-	} else {
-		ip := IPAddrWithOffset(a.ipNetwork.IP, int(a.idToOffset(id)))
-		logger.CtxLog.Infow("UE address picked", "ue_ip", ip)
-		logger.CtxLog.Infow("UE address picked from the pool", "offset", id, "instance_shift", a.instanceShift())
-		return ip, nil
 	}
-}
-
-// instanceShift spreads SMF instances over the pool, 5000 addresses apart.
-// SMF_COUNT is set at startup from a counter in the database.
-func (a *IPAllocator) instanceShift() int64 {
-	smfCountStr := os.Getenv("SMF_COUNT")
-	if smfCountStr == "" {
-		return 0
-	}
-	smfCount, err := strconv.Atoi(smfCountStr)
-	if err != nil || smfCount < 1 {
-		logger.CtxLog.Errorw("Invalid SMF_COUNT", "smf_count", smfCountStr)
-		return 0
-	}
-	return int64(smfCount-1) * 5000
-}
-
-// idToOffset maps a pool id (1..maxValue) to an address offset inside the
-// pool, shifted per SMF instance and wrapped so it never leaves the pool.
-func (a *IPAllocator) idToOffset(id int64) int64 {
-	n := a.g.maxValue
-	if n <= 0 {
-		return id
-	}
-	return (id-1+a.instanceShift())%n + 1
-}
-
-// offsetToId is the inverse of idToOffset.
-func (a *IPAllocator) offsetToId(offset int64) int64 {
-	n := a.g.maxValue
-	if n <= 0 {
-		return offset
-	}
-	return ((offset-1-a.instanceShift()%n)%n+n)%n + 1
+	ip := IPAddrWithOffset(a.ipNetwork.IP, int(offset))
+	logger.CtxLog.Infow("UE address picked from the pool", "ue_ip", ip, "offset", offset, "pool", a.ipNetwork)
+	return ip, nil
 }
 
 func (a *IPAllocator) ReserveStaticIps(ips *map[string]string) {
@@ -142,7 +113,7 @@ func (a *IPAllocator) ReserveStaticIps(ips *map[string]string) {
 
 func (a *IPAllocator) BlockIp(ip net.IP) {
 	offset := IPAddrOffset(ip, a.ipNetwork.IP)
-	a.g.block(a.offsetToId(int64(offset)))
+	a.g.block(int64(offset))
 }
 
 func (a *IPAllocator) Release(imsi string, ip net.IP) {
@@ -155,7 +126,7 @@ func (a *IPAllocator) Release(imsi string, ip net.IP) {
 	}
 
 	offset := IPAddrOffset(ip, a.ipNetwork.IP)
-	a.g.release(a.offsetToId(int64(offset)))
+	a.g.release(int64(offset))
 }
 
 type _IDPool struct {

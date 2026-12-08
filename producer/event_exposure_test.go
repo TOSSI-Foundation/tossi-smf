@@ -18,9 +18,9 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
-	"github.com/google/uuid"
 	smf_context "github.com/TOSSI-Foundation/tossi-smf/context"
 	"github.com/TOSSI-Foundation/tossi-smf/factory"
+	"github.com/google/uuid"
 )
 
 // The consumer is an httptest server; the sessions are SM contexts driven through ChangeState

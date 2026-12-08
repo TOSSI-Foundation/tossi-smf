@@ -26,7 +26,6 @@ import (
 	nrfCache "github.com/TOSSI-Foundation/Tossi-libs/openapi/nrfcache"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/httpwrapper"
 	mi "github.com/TOSSI-Foundation/Tossi-libs/util/metricinfo"
-	"github.com/google/uuid"
 	"github.com/TOSSI-Foundation/tossi-smf/factory"
 	"github.com/TOSSI-Foundation/tossi-smf/logger"
 	"github.com/TOSSI-Foundation/tossi-smf/metrics"
@@ -35,6 +34,7 @@ import (
 	errors "github.com/TOSSI-Foundation/tossi-smf/smferrors"
 	"github.com/TOSSI-Foundation/tossi-smf/transaction"
 	util "github.com/TOSSI-Foundation/tossi-smf/util"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
@@ -174,18 +174,16 @@ type SMContext struct {
 	Pti                     uint8 `json:"pti,omitempty" yaml:"pti" bson:"pti,omitempty"` // ignore
 	EstAcceptCause5gSMValue uint8 `json:"estAcceptCause5gSMValue,omitempty" yaml:"estAcceptCause5gSMValue" bson:"estAcceptCause5gSMValue,omitempty"`
 
-	// activeIP, activeUpf and activeEnterprise are the ip/upf/enterprise labels the
-	// smf_pdu_session_profile series was published with on entering SmStateActive. Leaving
-	// Active must delete that exact series; re-deriving these labels at that later point can
-	// disagree with what was recorded on entry (e.g. the tunnel resolves differently, or
-	// PDUAddress.Ip has already been reset by ReleaseUeIpAddr) and leave the original series
-	// behind.
-	activeIP         string `json:"-" yaml:"-" bson:"-"`
-	activeUpf        string `json:"-" yaml:"-" bson:"-"`
-	activeEnterprise string `json:"-" yaml:"-" bson:"-"`
-
 	// ee is the session's Nsmf_EventExposure state (event_hook.go).
 	ee eventExposureState
+
+	// sessMetrics backs the aggregate PDU session metrics (session_metrics.go).
+	sessMetrics sessionMetrics `json:"-" yaml:"-" bson:"-"`
+	// MetricsActive is persisted with the context: the labels under which the session is counted
+	// in smf_pdu_sessions_active (nil: not counted). It lets a restarted SMF count the sessions
+	// the database holds as active, and a session reloaded from the database be taken out of the
+	// gauge exactly once (RehydrateActiveSessionMetrics, adoptPersistedMetrics).
+	MetricsActive *PersistedSessionMetrics `json:"metricsActive,omitempty" yaml:"-" bson:"metricsActive,omitempty"`
 
 	// lastUpfName and lastUpfIP are the UPF identity getSmCtxtUpf most recently resolved from
 	// the tunnel. releaseTunnel clears Tunnel before RemoveSMContext publishes the terminal
@@ -275,36 +273,6 @@ func (smContext *SMContext) ChangeState(nextState SMContextState) {
 		return
 	}
 
-	// Update Subscriber profile Metrics
-	if nextState == SmStateActive || smContext.SMContextState == SmStateActive {
-		if nextState == SmStateActive {
-			upf, _ := smContext.getSmCtxtUpf()
-
-			// enterprise name
-			ent := "na"
-			if smfContext.EnterpriseList != nil {
-				entMap := *smfContext.EnterpriseList
-				smContext.SubCtxLog.Debugw("Context state change, Enterprises configured, subscriber slice sst", "ent_map", tossilog.Lazy(entMap), "sst", tossilog.Lazy(smContext.Snssai.Sst), "sd", tossilog.Lazy(smContext.Snssai.Sd))
-				ent = entMap[strconv.Itoa(int(smContext.Snssai.GetSst()))+smContext.Snssai.GetSd()]
-			} else {
-				smContext.SubCtxLog.Debugw("Context state change, enterprise info not available")
-			}
-
-			smContext.activeIP = smContext.PDUAddress.Ip.String()
-			smContext.activeUpf = upf
-			smContext.activeEnterprise = ent
-			metrics.SetSessProfileStats(smContext.Identifier, smContext.activeIP, nextState.String(),
-				upf, ent, 1)
-		} else {
-			// Delete the exact series recorded on entry rather than setting a fresh one to 0:
-			// re-deriving the ip/upf/enterprise labels now can disagree with what was recorded
-			// then (e.g. ReleaseUeIpAddr has already reset PDUAddress.Ip to 0.0.0.0 by this point)
-			// and leave the original "active" series behind forever, showing the session twice.
-			metrics.DeleteSessProfileStats(smContext.Identifier, smContext.activeIP, smContext.SMContextState.String(),
-				smContext.activeUpf, smContext.activeEnterprise)
-		}
-	}
-
 	smContext.SubCtxLog.Infow("SM context state changed", "from", smContext.SMContextState.String(), "to", nextState.String())
 	smContext.SMContextState = nextState
 
@@ -323,8 +291,10 @@ func GetSMContext(ref string) (smContext *SMContext) {
 		// could not delete: without that check, a pool miss right after a failed delete would
 		// read the still-present, released document back from Mongo and resurrect it here.
 		if dbContext := GetSMContextByRefInDB(ref); dbContext != nil {
-			smContextPool.Store(ref, dbContext)
-			smContext = dbContext
+			// LoadOrStore: concurrent loads of the same ref must share one context, or each copy
+			// could be released (and taken out of the active gauge) on its own.
+			actual, _ := smContextPool.LoadOrStore(ref, dbContext)
+			smContext = actual.(*SMContext)
 		}
 	}
 
@@ -513,6 +483,7 @@ func RemoveSMContextLocked(smContext *SMContext) {
 	// Sess Stats
 	smContextActive := decSMContextActive()
 	metrics.SetSessStats(SMF_Self().NfInstanceID, smContextActive)
+	smContext.recordSessionRemoved()
 }
 
 // *** add unit test ***//
@@ -889,6 +860,7 @@ func (smContextState SMContextState) String() string {
 }
 
 func (smContext *SMContext) GeneratePDUSessionEstablishmentReject(cause string) *httpwrapper.Response {
+	smContext.RecordEstablishmentReject(metrics.Gsm5GSMCauseName(errors.ErrorCause[cause]))
 	responseBody := models.NewPostSmContexts400Response()
 	responseBody.SetJsonData(models.SmContextCreateError{
 		Error: errors.ErrorType[cause],

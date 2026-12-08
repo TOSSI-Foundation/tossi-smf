@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/models"
+	"github.com/TOSSI-Foundation/tossi-smf/metrics"
 )
 
 // SmEvent is what Nsmf_EventExposure reports about one PDU session event (TS 29.508 §4.2.2.2),
@@ -87,6 +88,9 @@ func (smContext *SMContext) reportStateEvent(nextState SMContextState) {
 	switch {
 	case nextState == SmStateActive && smContext.ee.establishedAt.IsZero():
 		smContext.ee.establishedAt = time.Now().UTC()
+		// Counted exactly where PDU_SES_EST is generated, with or without subscribers (the hook):
+		// the NWDAF reconciles the events it received against it.
+		metrics.IncPduSessEstablishedEvent(SMF_Self().NfInstanceID, smContext.Dnn)
 		if smContext.PDUAddress != nil {
 			if ipv4 := smContext.PDUAddress.Ip.To4(); ipv4 != nil && !ipv4.IsUnspecified() {
 				smContext.ee.ipv4 = slices.Clone(ipv4)

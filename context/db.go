@@ -23,9 +23,9 @@ import (
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/Npcf_SMPolicyControl"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/idgenerator"
 	"github.com/TOSSI-Foundation/Tossi-libs/util/mongoapi"
-	"github.com/bytedance/sonic"
 	"github.com/TOSSI-Foundation/tossi-smf/factory"
 	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/bytedance/sonic"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -466,6 +466,7 @@ func GetSMContextByRefInDB(ref string) (smContext *SMContext) {
 		}
 		smContext.RebuildCommunicationClient()
 		smContext.RebuildSMPolicyClient()
+		smContext.adoptPersistedMetrics()
 	} else {
 		logger.DataRepoLog.Warnw("SmContext doesn't exist", "ref", tossilog.Text(ref))
 		return nil
