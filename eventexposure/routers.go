@@ -21,9 +21,8 @@ import (
 	"strings"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/openapi/utils"
-	utilLogger "github.com/TOSSI-Foundation/Tossi-libs/util/logger"
-	"github.com/gin-gonic/gin"
 	"github.com/TOSSI-Foundation/tossi-smf/logger"
+	"github.com/gin-gonic/gin"
 )
 
 // Route is the information for every URI.
@@ -47,7 +46,7 @@ const individualSubscriptionPattern = "/subscriptions/:subId"
 
 // NewRouter returns a new router.
 func NewRouter() *gin.Engine {
-	router := utilLogger.NewGinWithZap(logger.GinLog)
+	router := logger.NewGinWithZap(logger.GinLog)
 	AddService(router)
 	return router
 }

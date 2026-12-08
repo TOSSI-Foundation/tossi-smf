@@ -776,6 +776,9 @@ func resolveUnrestorable(unrestored []*context.SMContext, nodeIP string) (notRel
 	}
 	logger.PfcpLog.Errorw("UPF session(s) could not be restored, released", "upf", nodeIP, "unrestored_count", len(unrestored), "released", released)
 	metrics.AddUpfRestorationStats(context.SMF_Self().NfInstanceID, nodeIP, "released", released)
+	// The refused sessions whose release failed: without them, restored / (restored + released)
+	// would leave failures out of its denominator.
+	metrics.AddUpfRestorationStats(context.SMF_Self().NfInstanceID, nodeIP, "release_failed", len(unrestored)-released)
 	return len(unrestored) - released
 }
 

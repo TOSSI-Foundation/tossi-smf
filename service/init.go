@@ -269,7 +269,7 @@ func (smf *SMF) Start() {
 		go upf.InitPfcpHeartbeatRequest()
 		go upf.ProbeInactiveUpfs()
 	}()
-	router := utilLogger.NewGinWithZap(logger.GinLog)
+	router := logger.NewGinWithZap(logger.GinLog)
 	oam.AddService(router)
 	callback.AddService(router)
 	for _, serviceName := range factory.SmfConfig.Configuration.ServiceNameList {
@@ -285,6 +285,13 @@ func (smf *SMF) Start() {
 	if factory.SmfConfig.Configuration.EnableDbStore {
 		logger.InitLog.Infow("SetupSmfCollection")
 		smfContext.SetupSmfCollection()
+		// Count the sessions the database holds as active before serving PFCP or SBI requests
+		// (smf_pdu_sessions_active is rebuilt from the persisted contexts, not from zero).
+		if n, err := smfContext.RehydrateActiveSessionMetrics(); err != nil {
+			logger.InitLog.Errorw("Active PDU session metrics not restored", "error", err)
+		} else {
+			logger.InitLog.Infow("Active PDU session metrics restored", "sessions", n)
+		}
 		// Init DRSM for unique FSEID/FTEID
 		if err := smfCtxt.InitDrsm(); err != nil {
 			logger.InitLog.Errorw("Initialise drsm failed", "error", err)

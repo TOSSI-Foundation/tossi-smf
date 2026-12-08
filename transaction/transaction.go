@@ -114,6 +114,12 @@ func NewTransaction(req, rsp any, msgType svcmsgtypes.SmfMsgType) *Transaction {
 	return t
 }
 
+// StartTime returns when the transaction was created, which for a request from the AMF is when
+// the request was received.
+func (t *Transaction) StartTime() time.Time {
+	return t.startTime
+}
+
 func (t *Transaction) TransactionEnd() {
 	t.endTime = time.Now()
 	t.TxnFsmLog.Infow("Txn ended, execution time", "end_time", tossilog.Text(t.endTime.Sub(t.startTime)))

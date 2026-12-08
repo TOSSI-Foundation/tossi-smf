@@ -111,6 +111,7 @@ func HandlePduSessionContextReplacement(smCtxtRef string) error {
 		smCtxt.SMLock.Lock()
 
 		smCtxt.LocalPurged = true
+		smCtxt.SetReleaseTrigger(metrics.InitiatorNetwork, metrics.CauseNone)
 
 		// Disassociate ctxt from any look-ups(Report-Req from UPF shouldn't get this context)
 		// RemoveSMContextLocked already transitions to SmStateRelease, which publishes the Kafka
@@ -142,11 +143,18 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 	response := models.NewPostSmContexts201Response()
 	response.SetJsonData(*models.NewSmContextCreatedData())
 
+	// Counted before anything below can refuse the request, so that every attempt is followed by
+	// exactly one outcome.
+	requestedData, _ := request.GetJsonDataOk()
+	requestedSnssai, _ := requestedData.GetSNssaiOk()
+	smContext.RecordEstablishmentAttempt(requestedSnssai, requestedData.GetDnn(), txn.StartTime())
+
 	// Check has PDU Session Establishment Request
-	logger.PduSessLog.Errorw("PDU session request from the AMF", "request", request)
+	logger.PduSessLog.Debugw("PDU session request from the AMF", "request", request)
 	if !request.HasBinaryDataN1SmMessage() {
 		smContext.SubPduSessLog.Errorw("PDU session setup: missing N1 SM message payload")
 		txn.Rsp = formContextCreateErrRsp(http.StatusForbidden, smferrors.N1SmError)
+		smContext.RecordEstablishmentReject(metrics.CauseN1SmError)
 		return fmt.Errorf("MissingN1SmMessage")
 	}
 	m := nas.NewMessage()
@@ -159,6 +167,7 @@ func HandlePDUSessionSMContextCreate(eventData interface{}) error {
 		logger.PduSessLog.Errorw("PDU session setup: GsmMessageDecode Error", "error", err)
 
 		txn.Rsp = formContextCreateErrRsp(http.StatusForbidden, smferrors.N1SmError)
+		smContext.RecordEstablishmentReject(metrics.CauseN1SmError)
 		return fmt.Errorf("GsmMsgDecodeError")
 	}
 
@@ -642,6 +651,14 @@ func HandlePDUSessionSMContextRelease(eventData interface{}) error {
 
 	smContext.SubPduSessLog.Infow("PDU session release: PDU Session SMContext Release received")
 
+	// An NGAP cause means the release came up from the access network; otherwise the AMF decided it.
+	releaseData, _ := body.GetJsonDataOk()
+	if _, fromAN := releaseData.GetNgApCauseOk(); fromAN {
+		smContext.SetReleaseTrigger(metrics.InitiatorAN, metrics.CauseNone)
+	} else {
+		smContext.SetReleaseTrigger(metrics.InitiatorNetwork, metrics.CauseNone)
+	}
+
 	// Send Policy delete
 	metrics.IncrementSvcPcfMsgStats(smf_context.SMF_Self().NfInstanceID, string(svcmsgtypes.SmPolicyAssociationDelete), "Out", "", "")
 	if httpStatus, err := consumer.SendSMPolicyAssociationDelete(smContext, &body); err != nil {
@@ -875,6 +892,7 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 	// SMContext users. Released before CommitSmPolicyDecision, which locks itself.
 	smContext.SMLock.Lock()
 	rspData, err := consumer.SendN1N2TransferWithRediscovery(context.Background(), smContext, n1n2Request)
+	recordEstablishmentTransferOutcome(smContext, success, rspData, err)
 	smContext.SMLock.Unlock()
 	if err != nil {
 		smContext.SubPfcpLog.Warnw("Send N1N2Transfer failed", "error", err)
@@ -899,6 +917,25 @@ func SendPduSessN1N2Transfer(smContext *smf_context.SMContext, success bool) err
 	}
 	smContext.SubPduSessLog.Infow("N1N2 Transfer completed")
 	return nil
+}
+
+// recordEstablishmentTransferOutcome counts the establishment outcome carried by the N1N2 transfer
+// SendPduSessN1N2Transfer just made. An accept counts only once the AMF has taken it, since that
+// is what moves the session to SmStateActive; an accept the AMF did not take leaves the session
+// short of active and is counted as a reject with an internal cause. A reject is counted with the
+// 5GSM cause it carries whether or not it reached the UE. The caller holds SMLock.
+func recordEstablishmentTransferOutcome(smContext *smf_context.SMContext, success bool,
+	rspData *models.N1N2MessageTransferRspData, err error,
+) {
+	if !success {
+		smContext.RecordEstablishmentReject(metrics.Gsm5GSMCauseName(nasMessage.Cause5GSMRequestRejectedUnspecified))
+		return
+	}
+	if err != nil || rspData.GetCause() == models.N1N2MESSAGETRANSFERCAUSE_N1_MSG_NOT_TRANSFERRED {
+		smContext.RecordEstablishmentReject(metrics.CauseN1N2TransferFailed)
+		return
+	}
+	smContext.RecordEstablishmentAccept()
 }
 
 func HandlePduSessN1N2TransFailInd(eventData interface{}) error {

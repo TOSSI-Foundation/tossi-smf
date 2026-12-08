@@ -12,6 +12,7 @@ import (
 
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasConvert"
 	"github.com/TOSSI-Foundation/Tossi-libs/nas/nasMessage"
+	"github.com/TOSSI-Foundation/tossi-smf/metrics"
 )
 
 func (smContext *SMContext) HandlePDUSessionEstablishmentRequest(req *nasMessage.PDUSessionEstablishmentRequest) error {
@@ -151,6 +152,8 @@ func (smContext *SMContext) HandlePDUSessionReleaseRequest(req *nasMessage.PDUSe
 
 	// Retrieve PTI (Procedure transaction identity)
 	smContext.Pti = req.GetPTI()
+
+	smContext.SetReleaseTrigger(metrics.InitiatorUE, gsmCauseLabel(req.Cause5GSM))
 
 	// Release UE IP Addr
 	err := smContext.ReleaseUeIpAddr()

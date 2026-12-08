@@ -38,7 +38,8 @@ var (
 
 func init() {
 	atomicLevel = zap.NewAtomicLevelAt(zap.InfoLevel)
-	log = tossilog.NewTossiLogger(atomicLevel)
+	// P1: no subscriber identifier in any log line or field (redact_core.go).
+	log = tossilog.NewTossiLogger(atomicLevel).WithOptions(zap.WrapCore(NewRedactingCore))
 
 	AppLog = log.Sugar().With("component", "SMF", "category", "App")
 	InitLog = log.Sugar().With("component", "SMF", "category", "Init")

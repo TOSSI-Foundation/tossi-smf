@@ -94,3 +94,26 @@ func TestIPPoolAllocLeastRecentlyUsed(t *testing.T) {
 		t.Errorf("ip1 %v & ip2 %v same ", ip1, ip2)
 	}
 }
+
+// TestAllocationStaysInPoolAndIsReleased: whatever SMF_COUNT holds (the SMF sets it to its start
+// count), addresses come from the configured pool and a released one is allocated again; before
+// the fix, SMF_COUNT=18 put them at pool+85000 and Release never freed them, so a /24 ran out
+// after 254 sessions.
+func TestAllocationStaysInPoolAndIsReleased(t *testing.T) {
+	t.Setenv("SMF_COUNT", "18")
+	a, err := smf_context.NewIPAllocator("192.168.100.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pool, _ := net.ParseCIDR("192.168.100.0/24")
+	for i := 0; i < 1000; i++ { // four times the pool, one session at a time
+		ip, err := a.Allocate("imsi-001010000000001")
+		if err != nil {
+			t.Fatalf("session %d: %v", i, err)
+		}
+		if !pool.Contains(ip) {
+			t.Fatalf("session %d: %v outside %v", i, ip, pool)
+		}
+		a.Release("imsi-001010000000001", ip)
+	}
+}

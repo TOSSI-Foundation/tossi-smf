@@ -19,13 +19,12 @@ import (
 
 // SmfStats captures SMF level stats
 type SmfStats struct {
-	n11Msg      *prometheus.CounterVec
-	n4Msg       *prometheus.CounterVec
-	svcNrfMsg   *prometheus.CounterVec
-	svcPcfMsg   *prometheus.CounterVec
-	svcUdmMsg   *prometheus.CounterVec
-	sessions    *prometheus.GaugeVec
-	sessProfile *prometheus.GaugeVec
+	n11Msg    *prometheus.CounterVec
+	n4Msg     *prometheus.CounterVec
+	svcNrfMsg *prometheus.CounterVec
+	svcPcfMsg *prometheus.CounterVec
+	svcUdmMsg *prometheus.CounterVec
+	sessions  *prometheus.GaugeVec
 
 	// upfRestoration counts what happened to each session after a UPF restarted, and
 	// upfUnrestored is how many of that UPF's sessions are currently not carrying traffic.
@@ -40,6 +39,22 @@ type SmfStats struct {
 	// metrics endpoint.
 	upfRestoration *prometheus.CounterVec
 	upfUnrestored  *prometheus.GaugeVec
+
+	// PDU session aggregates, labelled by configured S-NSSAI and DNN only (see pdu_session.go).
+	// None of these carries a per-UE value: no SUPI, GPSI, PEI, UE IP, PDU session ID or SM
+	// context ref.
+	pduSessEstAttempts *prometheus.CounterVec
+	pduSessEstOutcomes *prometheus.CounterVec
+	pduSessActive      *prometheus.GaugeVec
+	pduSessReleases    *prometheus.CounterVec
+	pduSessSetupTime   *prometheus.HistogramVec
+
+	// pduSessEstEvents counts the PDU_SES_EST events this SMF generates (TS 29.508 Nsmf_EventExposure)
+	// at the point it generates them: an internal counter for the NWDAF's delivery reconciliation,
+	// not a TS 28.552 measurement, and independent of pduSessEstOutcomes (whose definition is
+	// unchanged). Labels: this SMF's NF instance ID (a new process has a new ID, and starts from 0)
+	// and the DNN; nothing per UE or per session.
+	pduSessEstEvents *prometheus.CounterVec
 }
 
 var smfStats *SmfStats
@@ -82,11 +97,6 @@ func initSmfStats() *SmfStats {
 			Help: "Number of SMF PDU sessions currently in the SMF",
 		}, []string{"node_id"}),
 
-		sessProfile: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "smf_pdu_session_profile",
-			Help: "SMF PDU session Profile",
-		}, []string{"id", "ip", "state", labelUpf, "enterprise"}),
-
 		upfRestoration: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "smf_upf_restoration_sessions_total",
 			Help: "Sessions handled after a UPF restart, by outcome",
@@ -96,6 +106,38 @@ func initSmfStats() *SmfStats {
 			Name: "smf_upf_unrestored_sessions",
 			Help: "Sessions on a UPF that are not carrying traffic after a restart",
 		}, []string{"id", labelUpf}),
+
+		pduSessEstAttempts: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "smf_pdu_session_establishment_attempts_total",
+			Help: "PDU session establishment requests (CreateSmContext) received",
+		}, []string{labelSnssai, labelDnn}),
+
+		pduSessEstOutcomes: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "smf_pdu_session_establishment_outcomes_total",
+			Help: "PDU session establishment outcomes, by result and 5GSM cause",
+		}, []string{labelSnssai, labelDnn, "result", "cause"}),
+
+		pduSessActive: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "smf_pdu_sessions_active",
+			Help: "PDU sessions that completed establishment and have not been released",
+		}, []string{labelSnssai, labelDnn}),
+
+		pduSessReleases: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "smf_pdu_session_releases_total",
+			Help: "Established PDU sessions released, by initiator and 5GSM cause",
+		}, []string{labelSnssai, labelDnn, "initiator", "cause"}),
+
+		pduSessSetupTime: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "smf_pdu_session_setup_duration_seconds",
+			Help:    "Time from CreateSmContext receipt to the session becoming active",
+			Buckets: pduSessSetupBuckets,
+		}, []string{labelSnssai, labelDnn}),
+
+		pduSessEstEvents: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "smf_pdu_session_established_events_total",
+			Help: "PDU_SES_EST events generated (a session's first transition to the active state, " +
+				"counted whether or not any subscription is notified); internal, not a TS 28.552 measurement",
+		}, []string{"id", labelDnn}),
 	}
 }
 
@@ -118,13 +160,28 @@ func (ps *SmfStats) register() error {
 	if err := prometheus.Register(ps.sessions); err != nil {
 		return err
 	}
-	if err := prometheus.Register(ps.sessProfile); err != nil {
-		return err
-	}
 	if err := prometheus.Register(ps.upfRestoration); err != nil {
 		return err
 	}
 	if err := prometheus.Register(ps.upfUnrestored); err != nil {
+		return err
+	}
+	if err := prometheus.Register(ps.pduSessEstAttempts); err != nil {
+		return err
+	}
+	if err := prometheus.Register(ps.pduSessEstOutcomes); err != nil {
+		return err
+	}
+	if err := prometheus.Register(ps.pduSessActive); err != nil {
+		return err
+	}
+	if err := prometheus.Register(ps.pduSessReleases); err != nil {
+		return err
+	}
+	if err := prometheus.Register(ps.pduSessSetupTime); err != nil {
+		return err
+	}
+	if err := prometheus.Register(ps.pduSessEstEvents); err != nil {
 		return err
 	}
 	return nil
@@ -177,27 +234,19 @@ func SetSessStats(nodeId string, count uint64) {
 	smfStats.sessions.WithLabelValues(nodeId).Set(float64(count))
 }
 
-// SetSessProfileStats maintains Session profile info
-func SetSessProfileStats(id, ip, state, upf, enterprise string, count uint64) {
-	smfStats.sessProfile.WithLabelValues(id, ip, state, upf, enterprise).Set(float64(count))
-}
-
-// DeleteSessProfileStats removes the session profile series published when the session went
-// active, using the exact labels it was set with. Setting a fresh 0-valued series instead (with
-// upf/enterprise re-derived at a later point in time) would leave the original active series
-// behind forever, showing the same session twice.
-func DeleteSessProfileStats(id, ip, state, upf, enterprise string) {
-	smfStats.sessProfile.DeleteLabelValues(id, ip, state, upf, enterprise)
-}
+// smf_pdu_session_profile (one series per active session, labelled with the SUPI and the UE
+// address) was removed: no subscriber identifier on /metrics (privacy). The number of active
+// sessions per S-NSSAI and DNN is smf_pdu_sessions_active (restart-safe).
 
 // AddUpfRestorationStats records the outcome for sessions handled after a UPF restart. The counts
 // are kept apart on purpose: a restoration that restored some sessions and released the rest must
 // not be reportable as simply having completed.
 //
-// The outcome is one of five, and a dashboard should expect all of them:
+// The outcome is one of six, and a dashboard should expect all of them:
 //
-//	restored     - re-installed on the node and carrying traffic again
-//	released     - torn down because the node would not accept it back
+//	restored       - re-installed on the node and carrying traffic again
+//	released       - torn down because the node would not accept it back
+//	release_failed - refused by the node, and its release failed too (still without service)
 //	skipped      - not attempted: busy, purged, or no longer live
 //	unexaminable - nothing could be learned about it, so it is not known to be healthy
 //	gone         - no longer anchored on this node when the wave reached it

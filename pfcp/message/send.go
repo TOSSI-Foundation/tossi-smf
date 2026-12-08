@@ -489,6 +489,7 @@ func handleSendPfcpSessEstReqError(msg message.Message, pfcpErr error) {
 		return
 	}
 	smContext.SubPfcpLog.Errorw("PFCP Session Establishment send failure", "error", pfcpErr)
+	smContext.RecordEstablishmentReject(metrics.Gsm5GSMCauseName(nasMessage.Cause5GSMRequestRejectedUnspecified))
 	// N1N2 Request towards AMF
 	n1n2Request := models.NewN1N2MessageTransferRequest()
 
