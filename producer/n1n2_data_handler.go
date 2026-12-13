@@ -590,9 +590,12 @@ func HandleUpdateN2Msg(txn *transaction.Transaction, response *models.UpdateSmCo
 			return err
 		}
 		if len(fileBytes) > 0 {
-			if err := context.
-				HandlePDUSessionResourceSetupResponseTransfer(fileBytes, smContext); err != nil {
-				smContext.SubPduSessLog.Errorw("PDU session update: handle PDUSessionResourceSetupResponseTransfer failed", "error", err)
+			// The gNB could not set up the resource: its transfer is the Unsuccessful one, with the cause.
+			cause, err := context.HandlePDUSessionResourceSetupUnsuccessfulTransfer(fileBytes)
+			if err != nil {
+				smContext.SubPduSessLog.Errorw("PDU session update: decode PDUSessionResourceSetupUnsuccessfulTransfer failed", "error", err)
+			} else {
+				smContext.SubPduSessLog.Warnw("PDU session update: the gNB could not set up the PDU session resource", "cause", cause)
 			}
 		}
 	case models.N2SMINFOTYPE_PDU_RES_REL_RSP:

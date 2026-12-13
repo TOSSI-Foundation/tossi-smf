@@ -7,6 +7,7 @@ package context
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 
 	"github.com/TOSSI-Foundation/Tossi-libs/ngap/aper"
 	"github.com/TOSSI-Foundation/Tossi-libs/ngap/ngapType"
@@ -50,6 +51,33 @@ func HandlePDUSessionResourceSetupResponseTransfer(b []byte, ctx *SMContext) (er
 
 	ctx.UpCnxState = models.UPCNXSTATE_ACTIVATED
 	return nil
+}
+
+// HandlePDUSessionResourceSetupUnsuccessfulTransfer decodes the transfer a gNB sends when it could not set up the
+// PDU session resource, and returns the gNB cause as text (e.g. "radioNetwork/9"). A failure report must not go
+// through the response decoder: it is a different ASN.1 type ("get bits overflow").
+func HandlePDUSessionResourceSetupUnsuccessfulTransfer(b []byte) (string, error) {
+	transfer := ngapType.PDUSessionResourceSetupUnsuccessfulTransfer{}
+	if err := aper.UnmarshalWithParams(b, &transfer, "valueExt"); err != nil {
+		return "", err
+	}
+	return causeText(transfer.Cause), nil
+}
+
+func causeText(cause ngapType.Cause) string {
+	switch cause.Present {
+	case ngapType.CausePresentRadioNetwork:
+		return fmt.Sprintf("radioNetwork/%d", cause.RadioNetwork.Value)
+	case ngapType.CausePresentTransport:
+		return fmt.Sprintf("transport/%d", cause.Transport.Value)
+	case ngapType.CausePresentNas:
+		return fmt.Sprintf("nas/%d", cause.Nas.Value)
+	case ngapType.CausePresentProtocol:
+		return fmt.Sprintf("protocol/%d", cause.Protocol.Value)
+	case ngapType.CausePresentMisc:
+		return fmt.Sprintf("misc/%d", cause.Misc.Value)
+	}
+	return "unknown"
 }
 
 func HandlePathSwitchRequestTransfer(b []byte, ctx *SMContext) error {
